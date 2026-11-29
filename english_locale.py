@@ -2,7 +2,7 @@
 from english_voice import catalog as voice_catalog
 
 COPY={
- 'congestion':('Slow traffic is blocking the road ahead','The car ahead and the large vehicles on our right are moving slowly. Fast traffic keeps passing on the left.','We are maintaining our gap and checking for a safe opening on the left.'),
+ 'congestion':('Slow traffic is blocking the road ahead','The car ahead is moving slowly. Closely spaced large vehicles are passing on the right, and fast traffic continues on the left.','We are maintaining our gap and checking for a safe opening on the left.'),
  'fog':('Dense fog is limiting visibility','The fog is getting thicker and reducing visibility ahead.','We are slowing down and maintaining our distance from the car ahead.'),
  'night':('The car ahead is swaying between lane markings','The car ahead is moving from side to side near the lane boundaries.','We are staying in our lane and monitoring the car ahead.'),
  'yield':('The pedestrian is hesitating at the crossing','The pedestrian beside the crossing is gesturing and stepping back and forth.','We have stopped and are checking whether the pedestrian intends to cross.'),
@@ -428,4 +428,5 @@ def catalog():
     strings.update({'참가자 이름 또는 ID (실험 기록 시에만 입력)': 'Participant name or ID (only for recorded studies)', '참가자 없이 테스트': 'Test without a participant', '참가자 기록 상태를 확인하고 있어요.': 'Checking participant recording status.', '실험 기록 중 · 참가자: ': 'Recording study · Participant: ', '참가자 없이 테스트 중 · 실험 기록은 저장하지 않아요.': 'Testing without a participant · Not saved as study records.', '참가자 상태를 확인하지 못했어요.': 'Could not check participant status.'})
     strings.update({'자세히 보기':'View details','상황 알림 닫기':'Dismiss situation notice','같은 상황 다시 확인':'Review this scenario again'})
     strings.update({'왼쪽 차량이 지나가고 안전한 간격이 생기기를 기다리고 있어요. 아직 차로를 바꾸지 않았어요.': 'Waiting for passing traffic to clear and a safe gap to open. We have not changed lanes yet.', '확보한 공간을 따라 왼쪽 차로로 천천히 이동하고 있어요.': 'We are moving gradually into the left lane through the available gap.'})
+    strings.update({'추월 시도 중': 'Overtaking attempt in progress', '추월 시도 중 · 안전한 틈 확인 중': 'Overtaking attempt · checking for a safe gap', '왼쪽 차로 이동 중': 'Moving into the left lane', '차로 이동 완료': 'Lane change completed', '추월 결과 확인 중': 'Checking the overtaking result', '왼쪽 차량이 지나가고 있어요. 안전한 틈이 생기면 이동해요.': 'Traffic is passing on the left. We will move when a safe gap opens.', '요청을 안내하고 있어요. 곧 왼쪽 차로의 틈을 확인해요.': 'Explaining your request. We will then check the gap in the left lane.', '확보한 공간을 따라 왼쪽 차로로 이동하고 있어요.': 'Moving into the left lane through the available gap.'})
     return dict(language='en',strings=strings,voices=voice_catalog())

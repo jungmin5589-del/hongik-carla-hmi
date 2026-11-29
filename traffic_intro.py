@@ -29,7 +29,7 @@ def lead_targets(profile,elapsed,practice=False,settled=False):
 FAST_CYCLE=960.
 FAST_REAR=220.
 def fast_positions():
- return [-FAST_REAR+g*480.+v for g in range(2) for v in (0.,17.,37.,53.,76.,94.,115.,137.,156.,174.,193.,213.)]
+ return [-FAST_REAR+g*480.+v for g in range(2) for v in (0.,17.,37.,53.,76.,94.,115.,137.,156.)]
 
 def passing_speed(index,elapsed,profile='congestion'):
  import math
@@ -44,3 +44,18 @@ def truck_formation(relative,elapsed,lane=1):
 
 def limited_offset(current,target,dt):
  return current+max(-.5*max(0.,dt),min(.5*max(0.,dt),target-current))
+
+
+def large_vehicle_positions(lane):
+ return tuple(-45.+i*14.+(7. if lane==2 else 0.) for i in range(10))
+
+def large_vehicle_speed(lane,index,elapsed):
+ import math
+ return blend(35.,49.+(lane-1)*2.+.8*math.sin(elapsed*.17+index),elapsed)
+
+
+def convoy_speed(preferred,rear_speed,rear_center_gap,elapsed):
+ # Preserve normal acceleration during the intro. Once the wall forms, a
+ # faster leader also waits for its follower instead of opening a large slot.
+ cap=max(0.,rear_speed+2.5+2.*(15.5-rear_center_gap))
+ return min(preferred,blend(preferred,cap,elapsed))

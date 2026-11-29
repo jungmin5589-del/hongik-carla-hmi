@@ -26,3 +26,71 @@ class PhysicalPassingTests(unittest.TestCase):
     def test_occupied_rear_slot_defers_recycle(self):
         from passing_traffic import recycle_destination
         self.assertIsNone(recycle_destination(333.,100.,24,[25.]))
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_nearby_cars_are_never_repositioned(self):
+        from passing_traffic import PassingRelease
+        flow=PassingRelease(1)
+        for relative in (-200.,-20.,0.,150.,320.):
+            self.assertIsNone(flow.destination(100.+relative,100.,[],500.,17.2))
+        self.assertEqual(flow.destination(421.,100.,[],500.,17.2),-60.)
+
+    def test_slot_occupancy_and_platoon_opening_follow_actual_distance(self):
+        from passing_traffic import PassingRelease
+        flow=PassingRelease(1)
+        self.assertIsNone(flow.destination(500.,100.,[-55.],500.,17.2))
+        self.assertIsNone(flow.destination(500.,100.,[],-50.,17.2))
+        self.assertEqual(flow.destination(500.,100.,[],-40.,17.2),-60.)
+        for actor in range(12):flow.released(actor)
+        self.assertIsNone(flow.destination(500.,100.,[],149.,17.2))
+        self.assertEqual(flow.destination(500.,100.,[],150.,17.2),-60.)
+        flow.released(22)
+        self.assertEqual(flow.count,13);self.assertEqual(flow.last_id,22)
+
+    def test_opening_scales_with_closing_speed_instead_of_being_long_at_bends(self):
+        from passing_traffic import PassingRelease
+        flow=PassingRelease(1)
+        for actor in range(12):flow.released(actor)
+        self.assertEqual(flow.destination(500.,100.,[],50.,2.),-60.)
+        self.assertIsNone(flow.destination(500.,100.,[],50.,25.))
+        self.assertEqual(flow.destination(500.,100.,[],228.,25.),-60.)
+
+
+    def test_longest_waiting_car_gets_the_entry_slot(self):
+        from passing_traffic import PassingRelease
+        flow=PassingRelease(1)
+        positions={1:600.,2:340.,3:900.}
+        self.assertEqual(flow.candidate(positions,100.),3)
+        positions[3]=-60.
+        self.assertEqual(flow.candidate(positions,100.),1)
+        positions[1]=-60.
+        self.assertIsNone(flow.candidate(positions,100.))
+
+    def test_fixed_pool_has_no_starved_car_or_second_lap_overlap(self):
+        from passing_traffic import PassingRelease
+        from traffic_intro import fast_positions
+        ego=100.;positions={i:ego+s for i,s in enumerate(fast_positions())}
+        flow=PassingRelease(min(positions,key=positions.get));counts={i:0 for i in positions}
+        for step in range(3000):
+            ego+=30/3.6*.1
+            positions={i:s+88/3.6*.1 for i,s in positions.items()}
+            if step>=300:
+                actor=flow.candidate(positions,ego)
+                if actor is not None:
+                    dest=flow.destination(positions[actor],ego,[s for i,s in positions.items() if i!=actor],positions[flow.last_id],58/3.6)
+                    if dest is not None:positions[actor]=dest;flow.released(actor);counts[actor]+=1
+            self.assertLess(max(positions.values())-ego,1500.)
+        self.assertGreaterEqual(min(counts.values()),1)
+        self.assertEqual(len(positions),18)
+
+
+    def test_dense_background_convoy_does_not_open_a_large_reentry_slot(self):
+        from passing_traffic import PassingRelease
+        flow=PassingRelease(1,front=95.,rear=45.,batch=0,headways=(14.,),slot_clearance=14.)
+        self.assertIsNone(flow.destination(300.,100.,[68.],70.,10.))
+        self.assertEqual(flow.destination(300.,100.,[69.5],70.,10.),55.)
+        from vehicle_following import following_speed,imminent_contact
+        speed=50./3.6
+        self.assertAlmostEqual(following_speed(speed,speed,8.,5.,speed),speed)
+        self.assertTrue(imminent_contact(speed,0.,5.))

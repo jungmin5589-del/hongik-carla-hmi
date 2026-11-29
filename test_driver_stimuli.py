@@ -1,7 +1,7 @@
 import math,unittest
 from types import SimpleNamespace as NS
 from native_alignment import actor_route_distance
-from traffic_intro import lead_targets,fast_positions,FAST_CYCLE,limited_offset
+from traffic_intro import lead_targets,fast_positions,FAST_CYCLE,limited_offset,large_vehicle_positions,large_vehicle_speed
 
 class DriverStimulusTests(unittest.TestCase):
  def test_normal_intro_and_practice_stay_unchanged(self):
@@ -26,7 +26,26 @@ class DriverStimulusTests(unittest.TestCase):
   self.assertEqual(actor_route_distance(route,[200.,0.],500.),200.)
  def test_platoons_have_variation_and_real_openings(self):
   rows=fast_positions();gaps=[b-a for a,b in zip(rows,rows[1:])]+[rows[0]+FAST_CYCLE-rows[-1]]
-  self.assertEqual(len(rows),24);self.assertGreater(len(set(gaps)),4)
+  self.assertEqual(len(rows),18);self.assertGreater(len(set(gaps)),4)
   self.assertGreaterEqual(min(gaps),16.);self.assertGreater(max(gaps),180.)
+
+class LargeVehicleTests(unittest.TestCase):
+ def test_convoy_keeps_intro_and_never_overrides_front_braking(self):
+  from traffic_intro import convoy_speed
+  self.assertEqual(convoy_speed(14.,8.,18.,29.9),14.)
+  self.assertLess(convoy_speed(14.,8.,18.,45.),8.)
+  self.assertGreater(convoy_speed(14.,8.,14.,45.),9.)
+  self.assertEqual(convoy_speed(0.,12.,12.,45.),0.)
+ def test_dense_passing_lanes_keep_full_truck_clearance(self):
+  a=large_vehicle_positions(1);b=large_vehicle_positions(2)
+  self.assertEqual(len(a),10);self.assertEqual(len(b),10)
+  self.assertTrue(all(y-x>=13.99 for x,y in zip(a,a[1:])))
+  self.assertTrue(all(y-x==7. for x,y in zip(a,b)))
+ def test_ordinary_intro_then_faster_right_lane_without_speed_step(self):
+  for lane in (1,2):
+   self.assertEqual(large_vehicle_speed(lane,0,29.9),35.)
+   self.assertGreater(large_vehicle_speed(lane,0,45.),48.)
+   for k in range(300):
+    self.assertLess(abs(large_vehicle_speed(lane,1,30.+k*.1)-large_vehicle_speed(lane,1,30.+(k+1)*.1)),.3)
 
 if __name__=='__main__':unittest.main()

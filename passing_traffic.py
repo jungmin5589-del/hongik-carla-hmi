@@ -23,3 +23,27 @@ def recycle_destination(distance, ego_distance, count, occupied, spacing=13., re
     if any(abs(other-destination)<9. for other in occupied):
         return None
     return destination
+
+
+class PassingRelease:
+    """Feed a fixed fleet from a hidden rear entry, with spatial passing windows."""
+    def __init__(self,last_id,front=320.,rear=160.,batch=12,opening=110.,headways=(17.,20.,18.,23.,19.,21.,22.),slot_clearance=17.):
+        self.last_id=last_id;self.count=0;self.front=front;self.rear=rear
+        self.batch=batch;self.opening=opening
+        self.headways=tuple(headways);self.slot_clearance=slot_clearance
+
+    def candidate(self,positions,ego_distance):
+        # Serve the longest-waiting forward car, never list-index priority.
+        eligible=[actor for actor,s in positions.items() if s-ego_distance>self.front]
+        return max(eligible,key=positions.get) if eligible else None
+
+    def destination(self,distance,ego_distance,occupied,last_distance,closing_speed):
+        if distance-ego_distance<=self.front:return None
+        entry=ego_distance-self.rear
+        if any(abs(s-entry)<self.slot_clearance for s in occupied):return None
+        gap=max(self.opening,38.+max(0.,closing_speed)*10.) if self.batch and self.count and self.count%self.batch==0 else self.headways[self.count%len(self.headways)]
+        if last_distance is not None and last_distance-entry<gap:return None
+        return entry
+
+    def released(self,actor_id):
+        self.last_id=actor_id;self.count+=1

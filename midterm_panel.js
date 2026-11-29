@@ -37,6 +37,7 @@ left.append($('research-feedback'));left.insertAdjacentHTML('beforeend','<sectio
 right.append($('research-direct-done'),$('research-options-open'),$('research-options-label'),$('research-options'));
 right.insertAdjacentHTML('beforeend','<button id="research-maintain" type="button">그냥 둘게요</button>');right.append($('research-confirmation'));
 right.insertAdjacentHTML('beforeend','<div id="research-countdown" hidden><p id="research-request-name"></p><strong id="research-countdown-number">3</strong><p>초 뒤 실행합니다</p><button id="research-pending-cancel" type="button">요청 취소</button></div><button id="research-repeat" type="button" hidden>한 번 더</button>');
+right.insertAdjacentHTML('afterbegin','<section id="research-maneuver-progress" hidden role="status" aria-live="polite"><span class="maneuver-spinner" aria-hidden="true"></span><strong id="maneuver-title"></strong><p id="maneuver-detail"></p></section>');
 content.replaceChildren(left,right);
 root.insertAdjacentHTML('beforeend','<button id="research-fixed-help" class="midterm-fixed" type="button">도움 요청</button><button id="research-fixed-stop" class="midterm-fixed" type="button">정차 요청</button>');
 const passive=document.createElement('div');passive.id='midterm-passive';passive.innerHTML='<small>차량 상태</small><strong id="midterm-passive-title"></strong><p id="midterm-passive-body"></p>';$('route-card').append(passive);
@@ -182,7 +183,18 @@ function render(){
   }
  }
  $('research-maintain').hidden=!showOptions;
- const study=event.study||{};const requested=(event.options||[]).find(o=>o.action==='study_'+study.action);$('research-request-name').textContent=requested?.label||(study.action==='support'?'도움 요청':study.action==='safe_stop'?'정차 요청':'');const queued=study.phase==='queued';$('research-countdown').hidden=!queued;$('research-countdown-number').textContent=Math.max(1,Math.ceil(study.countdown_s||0));$('research-repeat').hidden=!study.repeatable;
+ const study=event.study||{};
+ const progress=$('research-maneuver-progress'),maneuver=['merge','pass'].includes(study.action)&&['queued','applying','observing'].includes(study.phase);
+ progress.hidden=!maneuver;
+ if(maneuver){
+  let title='추월 시도 중',detail='왼쪽 차량이 지나가고 있어요. 안전한 틈이 생기면 이동해요.';
+  if(study.phase==='queued')detail='요청을 안내하고 있어요. 곧 왼쪽 차로의 틈을 확인해요.';
+  else if(study.phase==='observing'){title=outcome.status==='achieved'?'차로 이동 완료':'추월 결과 확인 중';detail=outcome.summary||event.feedback||''}
+  else if(study.lane_started){title='왼쪽 차로 이동 중';detail='확보한 공간을 따라 왼쪽 차로로 이동하고 있어요.'}
+  for(const [id,text] of [['maneuver-title',title],['maneuver-detail',detail]]){const value=window.HongikLocale?.t?.(text)||text;if($(id).textContent!==value)$(id).textContent=value}
+  progress.dataset.phase=study.phase;progress.dataset.moving=String(Boolean(study.lane_started));
+ }
+ const requested=(event.options||[]).find(o=>o.action==='study_'+study.action);$('research-request-name').textContent=requested?.label||(study.action==='support'?'도움 요청':study.action==='safe_stop'?'정차 요청':'');const queued=study.phase==='queued';$('research-countdown').hidden=!queued;$('research-countdown-number').textContent=Math.max(1,Math.ceil(study.countdown_s||0));$('research-repeat').hidden=!study.repeatable;
  const inspecting=study.action==='inspect'&&['applying','observing'].includes(study.phase)&&!dialog.hidden;
  $('research-inspect-view').hidden=!inspecting;if(inspecting){drawSurroundings();if(!viewAcknowledged){viewAcknowledged=true;post('study_view_opened').catch(()=>{viewAcknowledged=false})}}
  $('research-result-frame').hidden=inspecting||!['observing','complete'].includes(study.phase)||dialog.hidden;
@@ -376,7 +388,9 @@ function state(data){
  if(!data.connected)return ['waiting','차량 연결 중'];
  if(waiting)return ['waiting','출발 대기'];
  const phase=ev?.outcome?.phase,study=ev?.study?.phase;
- if(s.completed||phase==='complete'||phase==='stopping'||(Number(n.speed_kph)||0)<.5)return ['stopped',phase==='stopping'?'정차하는 중':'정차 중'];
+ if(s.completed||phase==='complete'||phase==='stopping')return ['stopped',phase==='stopping'?'정차하는 중':'정차 중'];
+ if(!off&&['merge','pass'].includes(ev?.study?.action)&&['queued','applying'].includes(study))return ['request',ev.study.lane_started?'왼쪽 차로 이동 중':'추월 시도 중 · 안전한 틈 확인 중'];
+ if((Number(n.speed_kph)||0)<.5)return ['stopped','정차 중'];
  if(!off&&(['applying','observing'].includes(phase)||['queued','applying','observing'].includes(study))){const name=window.HongikRequestName?.(ev?.study?.action)||'요청',o=ev?.outcome||{},left=Math.max(0,Math.ceil((o.observe_s||20)-(o.observed_s??o.observed??0)));return ['request',study==='queued'?name+' 실행 준비 중':study==='observing'||phase==='observing'?name+' 실행, 주변 반응 확인 중 '+left+'초':name+' 실행 중']}
  if(!off&&ev?.active)return ['situation','상황 확인 중'+(ev.title&&!body.classList.contains('docked')?': '+ev.title:'')];
  return ['normal','정상 주행'];

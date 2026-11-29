@@ -47,7 +47,7 @@ OPTIONS = {
 }
 
 COPY = {
- 'congestion':('앞이 서행 차량으로 막혀 있어요','앞차와 오른쪽 대형차는 느리게 가고, 왼쪽 차로에는 빠른 차량이 이어지고 있어요.','앞차와 거리를 유지하고 왼쪽 차로의 진입 공간을 확인하고 있어요.'),
+ 'congestion':('앞이 서행 차량으로 막혀 있어요','앞차는 느리게 가고, 오른쪽에는 대형차가 촘촘히 지나가요. 왼쪽에도 빠른 차량이 이어지고 있어요.','앞차와 거리를 유지하고 왼쪽 차로의 진입 공간을 확인하고 있어요.'),
  'fog':('짙은 안개 때문에 천천히 가고 있어요','안개가 짙어져 전방 시야가 제한되고 있어요.','속도를 낮추고 앞차와의 간격을 유지하고 있어요.'),
  'night':('앞차가 차선을 넘나들고 있어요','앞 차량이 좌우로 흔들리며 차선 경계에 접근하고 있어요.','앞차의 움직임을 살피고 차로를 유지하며 따라가고 있어요.'),
  'yield':('보행자가 건너지 않고 서 있어요','횡단보도 옆 보행자가 손짓하며 앞뒤로 움직이고 있어요.','횡단 여부를 확인하며 완전히 멈춰 기다리고 있어요.'),
@@ -447,7 +447,7 @@ class StudyRequests:
                     condition=self.condition,cancellable=not self.finish_after_horn and self.phase in ('queued','applying','observing'),
                     repeatable=self.phase=='observing' and self.action in ('horn','widen','lateral','inspect'),
                     repeat_count=self.repeat_count,view_seen=self.view_seen,service_end=self.service_end,
-                    safe_bay=self.safe_bay,offset_m=self.offset,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
+                    safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
                     source='scripted passenger request and physical CARLA state; not live remote assistance')
 
 
@@ -562,6 +562,9 @@ def enrich_navigation(data,b):
                  feedback=study.feedback or sc.feedback,options=b.navigation.options(),staged_options=False,
                  hide_eta=True,live_detail=detail,condition=study.condition,level=level,study=study.public(),
                  outcome=study.outcome() if study.phase!='idle' else sc.outcome.public())
+    if sc.profile=='congestion':
+        from voice_bank import narration
+        event['narration']=narration('congestion',sc.onset,sc.completed)
     if study.phase not in ('idle','queued'):
         event['description']=study.feedback;event['outcome']=study.outcome()
     data['session']['navigation'].update(title=title,body=event['description'])

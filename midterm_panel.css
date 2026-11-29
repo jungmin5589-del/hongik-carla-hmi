@@ -514,3 +514,15 @@ body.passenger-mode.docked #research-options-label{margin:calc(64*var(--u)) 0 ca
  #research-notice:not([hidden]),body.passenger-mode.docked #situation-card:not([hidden]),
  body.passenger-mode.docked #sc-title::before,#now-playing{animation:none!important}
 }
+
+/* Persistent maneuver feedback inside the existing passenger option pane. */
+#research-maneuver-progress:not([hidden]){display:grid;grid-template-columns:22px 1fr;gap:10px 12px;align-items:center;width:100%;padding:22px;border:1px solid #dce6fc;border-radius:18px;background:#f3f6ff;color:#26354c;font-family:inherit}
+#research-maneuver-progress strong{font-size:24px;font-weight:750;line-height:1.4;color:#3e6ae1}
+#research-maneuver-progress p{grid-column:2;margin:0;font-size:18px;font-weight:600;line-height:1.65}
+.maneuver-spinner{width:18px;height:18px;border:2px solid #d1dcfa;border-top-color:#3e6ae1;border-radius:50%;animation:maneuver-spin 1s linear infinite}
+#research-maneuver-progress[data-phase="observing"] .maneuver-spinner{animation:none;border-color:#3e6ae1;background:#e1e9ff}
+body.passenger-mode.docked #research-maneuver-progress{margin:calc(24*var(--u)) 0;padding:calc(28*var(--u));gap:calc(10*var(--u)) calc(16*var(--u))}
+body.passenger-mode.docked #research-maneuver-progress strong{font-size:calc(28*var(--u))}
+body.passenger-mode.docked #research-maneuver-progress p{font-size:calc(20*var(--u))}
+@keyframes maneuver-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.maneuver-spinner{animation:none!important}}

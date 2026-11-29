@@ -22,7 +22,17 @@ class IntroTests(unittest.TestCase):
      self.assertEqual(sc.desired_gap,24.)
      sc.tick(29.9,True,35,24);self.assertFalse(sc.onset)
      sc.tick(50,False,0,24);self.assertFalse(sc.onset)
-     sc.tick(.2,True,35,24);self.assertTrue(sc.onset);self.assertAlmostEqual(sc.onset_elapsed,30.1)
+     sc.tick(.2,True,35,24)
+     if profile=='night':self.assertTrue(sc.onset);self.assertAlmostEqual(sc.onset_elapsed,30.1)
+     else:
+      self.assertFalse(sc.onset)
+      sc.tick(10.,True,30,9.);self.assertFalse(sc.onset)
+      sc.tick(.8,True,20,5.5);self.assertFalse(sc.onset)
+      sc.tick(20.,False,0,5.5);self.assertFalse(sc.onset)
+      sc.tick(.2,True,25,7.);self.assertFalse(sc.onset)
+      sc.tick(1.,True,20,5.5);self.assertFalse(sc.onset)
+      sc.tick(.6,True,20,5.5);self.assertTrue(sc.onset)
+      at=sc.onset_elapsed;sc.tick(3.,True,20,12.);self.assertTrue(sc.onset);self.assertEqual(sc.onset_elapsed,at)
     finally:sc.events.close()
  def test_truck_columns_keep_spacing_through_transition(self):
   for t in range(90):

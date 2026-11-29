@@ -13,10 +13,11 @@ def survey():
   if e.code==400:return
   raise
  if p.get('recording'):raise RuntimeError('Participant trial left untouched')
- a={q['id']:('yes' if q['kind']=='notice' else 3) for q in p['schema']['questions'] if q.get('required')}
- api('/api/survey',dict(session_id=p['session_id'],answers=a,submit=True))
+ # Anonymous driving checks do not invent or submit questionnaire answers.
+ record=p.get('record') or {}
+ if record.get('answers') and not record.get('submitted_utc'):raise RuntimeError('Unsubmitted survey left untouched')
 
-def run(profile,action,root):
+def run(profile,action,root,baseline_off=False):
  if memory_state()<2.:raise RuntimeError('Validation needs 2 GiB commit headroom')
  state=api('/state')
  if state.get('kind')!='hongik-native-carla' or state.get('motion',{}).get('enabled'):raise RuntimeError('Owned motion-OFF native app required')
@@ -30,7 +31,8 @@ def run(profile,action,root):
  if state.get('scenario',{}):
   if state['scenario'].get('completed'):survey()
   elif state['scenario'].get('elapsed_s',0)>0:raise RuntimeError('Unfinished drive left untouched')
- api('/api/select',dict(experiment_index=2 if profile=='congestion' else 4,option_order=0,language='ko'))
+ index=(1 if profile=='congestion' else 3) if baseline_off and action=='baseline' else (2 if profile=='congestion' else 4)
+ api('/api/select',dict(experiment_index=index,option_order=0,language='ko'))
  deadline=time.monotonic()+200
  while time.monotonic()<deadline:
   try:state=api('/state')
@@ -55,7 +57,7 @@ def run(profile,action,root):
    if elapsed>=next_print:
     if memory_state()<2.:raise RuntimeError('Validation needs 2 GiB commit headroom')
     print(profile,action,round(elapsed,1),state.get('speed_kph'),study.get('phase'),study.get('offset_m'),flush=True);next_print=elapsed+20
-   if action!='baseline' and not sent and elapsed>=42.:
+   if action!='baseline' and not sent and sc.get('onset') and elapsed>=max(42.,(sc.get('onset_elapsed_s') or 30.)+2.):
     command('study_open',{'options_visible':True});command('study_choice',{'choice':'study_'+action});command('study_'+action);sent=True
    stage=('drive-'+str(int(elapsed)//30*30)) if action=='baseline' else study.get('phase')
    if (action=='baseline' or stage in ('applying','observing','complete')) and stage not in captured:
@@ -78,5 +80,5 @@ def run(profile,action,root):
  if failure:raise RuntimeError(failure)
 
 if __name__=='__main__':
- p=argparse.ArgumentParser();p.add_argument('--cases',default='congestion:merge,night:pass');p.add_argument('--output',type=Path,required=True);a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
- for pair in a.cases.split(','):run(*pair.split(':'),a.output)
+ p=argparse.ArgumentParser();p.add_argument('--cases',default='congestion:merge,night:pass');p.add_argument('--output',type=Path,required=True);p.add_argument('--baseline-off',action='store_true');a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
+ for pair in a.cases.split(','):run(*pair.split(':'),a.output,baseline_off=a.baseline_off)

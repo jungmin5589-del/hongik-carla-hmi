@@ -126,6 +126,14 @@ def catalog(lang='ko'):
         try:audio_path(key);cached=True
         except (OSError,ValueError,KeyError,wave.Error):cached=False
         result[key[len(lang)+1:]]=dict(entry,cached=cached,url='/api/research-audio/'+key+'.wav' if cached else None)
+    # Reuse the verified front-vehicle explanation; do not describe right traffic as slow.
+    if lang=='ko':
+        from voice_bank import narration
+        result['alert_congestion']=narration('congestion',True)
+    elif lang=='en':
+        from english_voice import catalog as english_catalog
+        result['alert_congestion']=english_catalog()['congestion']
+    elif lang=='zh':result['alert_congestion']=result['scene_congestion']
     return dict(language=lang,voices=result,actions=ACTION_KEY,intent_actions=INTENT_ACTIONS)
 
 def chinese_voices():

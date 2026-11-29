@@ -38,8 +38,8 @@ from lab_settings import sun_altitude
 from research_store import ResearchStore
 from runtime_version import REVISION
 from traffic_intro import ONSET_SECONDS,INTRO_GAP,NOVICE_GAP,blend,following_gap,truck_formation,lead_targets
-from traffic_intro import FAST_CYCLE,FAST_REAR,fast_positions,passing_speed,limited_offset
-from passing_traffic import recycle_destination
+from traffic_intro import fast_positions,passing_speed,limited_offset,large_vehicle_positions,large_vehicle_speed,convoy_speed
+from passing_traffic import recycle_destination,PassingRelease
 from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step
 
 ROOT = Path(__file__).resolve().parent
@@ -69,6 +69,8 @@ class NativeScenario(Scenario2):
         self.highbeam_at = None
         self.highbeam_on = False
         self.actual_elapsed = 0.
+        self.close_following_s = 0.
+        self.traffic_started_at = None
         self.collision_count = 0
 
     def tick(self, dt, driving, speed, gap):
@@ -76,11 +78,18 @@ class NativeScenario(Scenario2):
             self.gap = gap
             if driving and not self.completed:
                 self.elapsed += dt
-                if not self.onset and self.elapsed >= self.ONSET_SECONDS:
+                if self.traffic_started_at is None and self.elapsed >= self.ONSET_SECONDS:
+                    self.traffic_started_at=self.elapsed
+                    self.log('traffic_stimulus_started',renderer='CARLA RGB',profile=self.profile)
+                ready=self.elapsed>=self.ONSET_SECONDS
+                if self.profile=='congestion':
+                    self.close_following_s=self.close_following_s+max(0.,dt) if ready and 0.<gap<=6. else 0.
+                    ready=ready and self.close_following_s>=1.5
+                if not self.onset and ready:
                     self.onset = True
                     self.onset_elapsed = self.elapsed
                     self.onset_monotonic = time.monotonic()
-                    self.log('scenario_onset', renderer='CARLA RGB', profile=self.profile)
+                    self.log('scenario_onset', renderer='CARLA RGB', profile=self.profile,gap_m=gap,close_following_s=self.close_following_s)
             if self.highbeam_at is not None:
                 since = self.elapsed-self.highbeam_at
                 self.highbeam_on = (0 <= since < .6) or (1.1 <= since < 1.7)
@@ -120,7 +129,7 @@ class NativeScenario(Scenario2):
     def public(self):
         with self.lock:
             result = dict(id=self.TYPE_ID, session=self.session, enabled=True, onset=self.onset,
-                          elapsed_s=round(self.elapsed, 2), duration_s=300, remaining_s=max(0,300-self.elapsed),
+                          elapsed_s=round(self.elapsed, 2), onset_elapsed_s=round(self.onset_elapsed,2) if getattr(self,'onset_elapsed',None) is not None else None, duration_s=300, remaining_s=max(0,300-self.elapsed),
                           gap_m=round(self.gap, 2), target_gap_m=self.desired_gap, horn_count=self.horn_count,
                           horn_duration_s=2.2 if self.profile=='congestion' else .4,
                           collision_count=self.collision_count,
@@ -131,6 +140,7 @@ class NativeScenario(Scenario2):
                           state_source='CARLA actor state and scripted stimulus; not perception inference')
             if self.profile == 'congestion':
                 result['layout'] = 'four_lane_blockade'
+                result['alert_readiness']=dict(close_following_s=round(self.close_following_s,2),gap_threshold_m=6.,hold_s=1.5,traffic_started_s=self.traffic_started_at)
             elif self.profile == 'night':
                 result['layout'] = 'two_lane_boundary_weaving'
             else:
@@ -435,15 +445,20 @@ class NativeBridge:
             elif profile=='rattle':self.scenario.shoulder_offset=find_shoulder(self.route,self.world.get_map(),self.ego_s+35.)
             else:self.spawn('vehicle.nissan.micra',100+self.scenario.desired_gap+4.2,0.,'lead',color='220,223,226')
             if profile=='congestion':
-                # Two abreast columns, each three HGVs long. Keep the same
-                # longitudinal wave within a column so trucks never converge.
+                # Two dense passing columns. Keep enough off-camera vehicles for
+                # a continuous wall without adding actors during the drive.
+                self.truck_releases={}
                 for lane in (1,2):
-                    for index,relative_s in enumerate((-13.,2.,17.)):
-                        models=('vehicle.carlamotors.european_hgv','vehicle.carlamotors.carlacola','vehicle.mitsubishi.fusorosa')
-                        blueprint=models[(index+lane-1)%len(models)]
+                    for index,relative_s in enumerate(large_vehicle_positions(lane)):
+                        models=('vehicle.carlamotors.european_hgv','vehicle.carlamotors.firetruck')
+                        # Keep each column's acceleration/braking alike; mixing
+                        # these two chassis within one column opens large gaps.
+                        blueprint=models[lane-1]
                         color=('225,227,230','49,70,96','148,67,49')[(index+lane)%3]
-                        truck=self.spawn(blueprint,self.ego_s+truck_formation(relative_s,0.,lane),lane*self.route.width,'truck',35,color=color)
-                        truck['formation_s']=relative_s;truck['formation_lane']=lane
+                        truck=self.spawn(blueprint,self.ego_s+relative_s,lane*self.route.width,'truck',35,color=color)
+                        truck['formation_s']=relative_s;truck['formation_lane']=lane;truck['flow_index']=index
+                    last=min((v for v in self.vehicles if v['role']=='truck' and v['formation_lane']==lane),key=lambda v:v['s'])
+                    self.truck_releases[lane]=PassingRelease(last['actor'].id,front=95.,rear=45.,batch=0,headways=(14.,14.5,14.),slot_clearance=14.)
                 # Enough cars to fill the off-camera recycling corridor without
                 # introducing a long empty gap between successive platoons.
                 fleet=('vehicle.tesla.model3','vehicle.audi.a2','vehicle.lincoln.mkz_2020','vehicle.nissan.patrol','vehicle.mercedes.coupe','vehicle.dodge.charger_2020')
@@ -453,6 +468,8 @@ class NativeBridge:
                     item=self.spawn(fleet[i%len(fleet)],self.ego_s+relative,-self.route.width,'fast',55,
                                color=['185,189,193','45,49,55','214,216,219','110,39,35','40,62,91'][i%5])
                     item['flow_index']=i
+                last=min((v for v in self.vehicles if v['role']=='fast'),key=lambda v:v['s'])
+                self.passing_release=PassingRelease(last['actor'].id)
             elif profile=='night' and not (setting and setting['practice']):
                 for i,(relative,lane) in enumerate(((85.,-1),(-150.,-1),(60.,2),(125.,2),(-60.,2),(-130.,-1))):
                     item=self.spawn('vehicle.audi.a2' if i%2 else 'vehicle.tesla.model3',self.ego_s+relative,lane*self.route.width,'background',51.+i%3*4.,color=('158,163,171','62,70,81')[i%2])
@@ -655,40 +672,58 @@ class NativeBridge:
                     controls=[];traffic_alignment=[]
                     planned_at=time.perf_counter()
                     passing_count=sum(bool(v.get('passing_flow')) for v in self.vehicles)
+                    passing_positions={v['actor'].id:v['s'] for v in self.vehicles if v.get('passing_flow')}
                     current={}
                     for v in self.vehicles:
                         av=snapshot.find(v['actor'].id);at=av.get_transform();cp,cy=self.route.sample(v['s'])
                         current[v['actor'].id]=(av.get_velocity().length(),(at.location.x-cp[0])*-math.sin(cy)+(at.location.y-cp[1])*math.cos(cy))
+                    if self.profile=='congestion':
+                        release_candidate=self.passing_release.candidate(passing_positions,ego['s'])
+                        entry_speed=curve_speed_limit(self.route,ego['s']-self.passing_release.rear,-self.route.width,92.)/3.6
+                        release_closing=max(entry_speed,current[self.passing_release.last_id][0])-current[ego['actor'].id][0]
+                    truck_positions={lane:{v['actor'].id:v['s'] for v in self.vehicles if v['role']=='truck' and v['formation_lane']==lane} for lane in (1,2)} if self.profile=='congestion' else {}
+                    truck_candidates={lane:self.truck_releases[lane].candidate(positions,ego['s']) for lane,positions in truck_positions.items()}
+                    # A dense column anticipates its leading vehicles' bends
+                    # together, rather than propagating a late braking wave.
+                    truck_curve_caps={lane:min(curve_speed_limit(self.route,s,lane*self.route.width,52.) for s in positions.values()) for lane,positions in truck_positions.items()}
                     for j,item in enumerate(self.vehicles):
-                        if item.get('passing_flow'):
+                        if item.get('passing_flow') or item['role']=='truck':
                             if snapshot.frame<=item.get('recycle_until_frame',-1):continue
-                            kph=passing_speed(item.get('flow_index',0),elapsed,self.profile)
+                            large=item['role']=='truck'
+                            lane=item.get('formation_lane')
+                            kph=large_vehicle_speed(lane,item['flow_index'],elapsed) if large else passing_speed(item.get('flow_index',0),elapsed,self.profile)
+                            if large:kph=min(kph,truck_curve_caps[lane])
+                            positions=truck_positions[lane] if large else passing_positions
                             item['speed']=kph
                             if driving:
-                                others=[v['s'] for v in self.vehicles if v is not item and v.get('passing_flow')]
-                                destination=recycle_destination(item['s'],ego['s'],passing_count,others,spacing=FAST_CYCLE/passing_count if self.profile=='congestion' else 70.,rear=FAST_REAR if self.profile=='congestion' else 120.) if elapsed>=ONSET_SECONDS else None
+                                others=[s for actor,s in positions.items() if actor!=item['actor'].id]
+                                destination=None
+                                if elapsed>=ONSET_SECONDS:
+                                    if large and item['actor'].id==truck_candidates[lane]:
+                                        flow=self.truck_releases[lane]
+                                        destination=flow.destination(item['s'],ego['s'],others,positions.get(flow.last_id),0.)
+                                    elif not large and self.profile=='congestion' and item['actor'].id==release_candidate:
+                                        destination=self.passing_release.destination(item['s'],ego['s'],others,passing_positions.get(self.passing_release.last_id),release_closing)
+                                    elif self.profile!='congestion':destination=recycle_destination(item['s'],ego['s'],passing_count,others,spacing=70.,rear=120.)
                                 if destination is not None:
                                     xyz,a=self.route.sample(destination,item['offset'])
                                     pose=carla.Transform(carla.Location(x=float(xyz[0]),y=float(xyz[1]),z=float(xyz[2]+item['rest_z'])),carla.Rotation(yaw=math.degrees(a)))
                                     # Reset velocity/control together outside the view.
                                     # A previous handbrake/turn must not survive a recycle.
-                                    nearby=[other for other in self.vehicles if other is not item and other.get('passing_flow') and 0<other['s']-destination<45.]
-                                    insertion_speed=min(kph/3.6,current[item['actor'].id][0])
+                                    nearby=[other for other in self.vehicles if other is not item and other['actor'].id in positions and 0<other['s']-destination<45.]
+                                    insertion_speed=curve_speed_limit(self.route,destination,item['offset'],kph)/3.6 if self.profile=='congestion' else min(kph/3.6,current[item['actor'].id][0])
                                     if nearby:insertion_speed=min(insertion_speed,current[min(nearby,key=lambda other:other['s'])['actor'].id][0])
                                     item['actor'].apply_control(carla.VehicleControl(throttle=0.,brake=0.,steer=0.,hand_brake=False))
                                     item['actor'].set_transform(pose)
                                     item['actor'].set_target_angular_velocity(carla.Vector3D())
                                     item['actor'].set_target_velocity(carla.Vector3D(x=math.cos(a)*insertion_speed,y=math.sin(a)*insertion_speed))
                                     item['s']=destination;item['steer']=0.;item['acc']=0.;item['command_speed']=insertion_speed
+                                    positions[item['actor'].id]=destination
+                                    if large:self.truck_releases[lane].released(item['actor'].id)
+                                    elif self.profile=='congestion':self.passing_release.released(item['actor'].id)
                                     item['recycle_count']=item.get('recycle_count',0)+1
                                     item['recycle_until_frame']=snapshot.frame+3
                                     continue
-                        if item['role']=='truck':
-                            preferred=truck_formation(item['formation_s'],elapsed,item.get('formation_lane',1))
-                            # Anchor to the slow lead, not the ego: a stop request
-                            # must let the truck columns pass rather than trap us.
-                            anchor=lead['s']-(following_gap(self.profile,elapsed)+4.2)
-                            item['speed']=max(25.,min(35.,target+.5*(anchor+preferred-item['s'])))
                         item['speed']=curve_speed_limit(self.route,item['s'],item['offset'],item['speed'])
                         actor=item['actor'];actor_snapshot=snapshot.find(actor.id)
                         tr=actor_snapshot.get_transform();v=actor_snapshot.get_velocity().length()
@@ -705,9 +740,15 @@ class NativeBridge:
                             ahead=min(candidates,key=lambda other:other['s'])
                             bumper_gap=ahead['s']-item['s']-ahead['extent'].x-item['extent'].x
                             front_speed=current[ahead['actor'].id][0]
-                            target_mps=safe_following_speed(v,front_speed,bumper_gap,sc.desired_gap if j==0 else 6.,target_mps)
+                            target_mps=safe_following_speed(v,front_speed,bumper_gap,sc.desired_gap if j==0 else 5. if item['role']=='truck' else 6.,target_mps)
                             emergency=imminent_contact(v,front_speed,bumper_gap)
+                        if item['role']=='truck':
+                            rear=[other for other in self.vehicles if other is not item and other['actor'].id in positions and 0<item['s']-other['s']<70.]
+                            if rear:
+                                follower=max(rear,key=lambda other:other['s'])
+                                target_mps=convoy_speed(target_mps,current[follower['actor'].id][0],item['s']-follower['s'],elapsed)
                         throttle,brake,item['command_speed']=longitudinal(v,target_mps,item.get('command_speed',v),dt,emergency,driving)
+                        if item['role']=='truck' and brake==0.:throttle=min(.9,throttle*1.3)
                         controls.append(carla.command.ApplyVehicleControl(actor.id,carla.VehicleControl(
                             throttle=throttle,brake=brake,steer=item['steer'],hand_brake=not driving and v<.2)))
                         lights=carla.VehicleLightState.Position|carla.VehicleLightState.LowBeam
