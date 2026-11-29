@@ -55,7 +55,7 @@ class ProtocolTests(unittest.TestCase):
  def test_new_request_supersedes_monitor_timer(self):
   p=self.sc.study.protocol;self.req('위험해지면 알려 줘',True);p.notified=True;p.notify_at=self.sc.elapsed
   self.req('경적 울려 줘',True);self.sc.elapsed+=30;p.tick(.1,True)
-  self.assertFalse(p.watch);self.assertEqual(self.sc.study.action,'horn');self.assertEqual(self.sc.study.phase,'queued')
+  self.assertFalse(p.watch);self.assertEqual(self.sc.study.action,'horn');self.assertEqual(self.sc.study.phase,'applying')
  def test_options_match_engine_and_keep_maintain(self):
   self.assertEqual({x['action'] for x in self.nav.options()},{'study_notify','study_widen','study_pass','study_horn','study_maintain'})
   self.assertNotEqual(options('night',0)[0],options('night',1)[0])

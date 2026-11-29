@@ -31,7 +31,7 @@ addEventListener('DOMContentLoaded',()=>{
   if(signature===last)return;last=signature;
   const prior=phase;phase=study.phase;
   if(phase==='queued')say('intent:'+study.action);
-  else if(phase==='applying'&&prior!=='queued')say('intent:'+study.action);
+  else if(phase==='applying'&&prior!=='queued'&&!study.finish_after_horn)say('intent:'+study.action);
   else if(phase==='observing')say(outcome.status==='achieved'?'result:'+study.action:outcome.status==='partial'?'partial':'unfulfilled');
   else if(phase==='complete')say('complete');
   else if(phase==='idle'&&prior==='queued')say('cancelled');

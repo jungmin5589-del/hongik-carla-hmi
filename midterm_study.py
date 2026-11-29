@@ -15,7 +15,7 @@ def option(key, label, detail):
 
 OPTIONS = {
  'congestion':[
-  option('horn','클락션','경적을 길게 한 번 울리고 주변 차량의 반응을 확인해요.'),
+  option('horn','클락션','경적을 길게 한 번 울린 뒤 회차를 종료해요.'),
   option('merge','1차로로 진입하기','왼쪽에 안전한 틈이 생길 때까지 기다린 뒤 천천히 진입해요.'),
   option('end_ride','근처에서 내리기','안전하게 정차할 장소를 확인하고 이용을 마쳐요.')],
  'fog':[
@@ -23,7 +23,7 @@ OPTIONS = {
   option('slow','더 천천히 가기','속도를 더 낮추고 앞차와의 거리를 확보해요.'),
   option('safe_stop','갓길에 세우기','정차할 공간을 확인한 뒤 천천히 이동해요.')],
  'night':[
-  option('horn','클락션','앞차에 경적을 한 번 짧게 울려요.'),
+  option('horn','클락션','경적을 짧게 한 번 울린 뒤 회차를 종료해요.'),
   option('widen','거리 더 넓히기','앞차와 간격을 크게 벌려요.'),
   option('pass','안전할 때 앞질러 가기','왼쪽에 안전한 틈이 확보되면 추월해요.'),
   option('safe_stop','갓길에서 잠시 기다리기','정차할 공간을 확인하고 위험 차량이 멀어지길 기다려요.')],
@@ -136,11 +136,12 @@ class StudyRequests:
         self.action=action;self.phase='queued';self.pending_at=sc.elapsed;self.direct_input=bool(direct)
         from research_voice import intent_delay,INTENT_ACTIONS,INTENT_LINES
         language=getattr(self,'voice_language',getattr(self.bridge,'language','ko'))
-        self.request_delay=self.ack_delays[(language,action)] if (language,action) in self.ack_delays else intent_delay(action,language)
+        self.request_delay=0. if action=='horn' else self.ack_delays[(language,action)] if (language,action) in self.ack_delays else intent_delay(action,language)
         self.feedback=INTENT_LINES[INTENT_ACTIONS[action]][0]+' 실행 전까지 취소할 수 있어요.'
         self.summary='';self.status=None;self.cancelled=False;self.view_seen=False
         self.safe_checked=False;self.safe_bay=None;self.lane_started=False;self.safe_stable=0.;self.stopped=0.;self.observed=0.
         sc.log('request_queued',action=action,countdown_s=self.request_delay,condition=self.condition,fixed_button=fixed)
+        if action=='horn':self._execute()
         return sc.public()
 
     def cancel(self):
@@ -212,7 +213,7 @@ class StudyRequests:
                 self.safe_bay=find_nearby_parking(self.bridge)
                 sc.last_action='relocate';sc.actor_retreat=True
         self.feedback={
-          'horn':'경적을 한 번 울렸어요. 앞차의 반응을 확인하고 있어요.',
+          'horn':'경적을 한 번 울리고 주행을 종료해요.',
           'widen':'서서히 감속해 앞차와의 간격을 넓히고 있어요.',
           'lateral':'차로 안에서 옆 트럭과의 간격을 넓히고 있어요.',
           'merge':'왼쪽 차로의 안전한 틈을 기다리고 있어요.',
@@ -229,6 +230,9 @@ class StudyRequests:
           'avoid':'옆 차로를 확인하고 낙하물을 피할 공간을 살피고 있어요.',
           'stop':'낙하물 앞에서 간격을 두고 멈추고 있어요.',
           'delegate':'정지 후 주변 공간이 확보되면 회피해요.'}[action]
+        if action=='horn':
+            self.finish_after_horn=True;self.horn_started_wall=time.monotonic()
+            self.horn_duration=2.2 if profile=='congestion' else .4
         sc.feedback=self.feedback;sc.log('request_execution_started',action=action,repeat_count=self.repeat_count)
 
     def finish_horn(self,confirmed=True):
@@ -243,7 +247,7 @@ class StudyRequests:
         sc=self.sc;b=self.bridge
         if getattr(self,'protocol',None):self.protocol.tick(dt,driving)
         if self.finish_after_horn:
-            if not sc.completed and time.monotonic()-self.horn_started_wall>10.:self.finish_horn(False)
+            if not sc.completed and time.monotonic()-self.horn_started_wall>self.horn_duration+.75:self.finish_horn(False)
             return
         self.last_dt=max(0.,dt) if driving else 0.
         elapsed=sc.elapsed-(getattr(sc,'onset_elapsed',None) or getattr(sc,'ONSET_SECONDS',0.))
@@ -349,7 +353,7 @@ class StudyRequests:
         return self.lane_start_offset+(self.target_offset-self.lane_start_offset)*u
 
     def raw_targets(self,speed,offset):
-        if self.finish_after_horn:return 0.,self.horn_stop_offset
+        if self.finish_after_horn and not self.sc.completed:return speed,offset
         if getattr(self,'stop_in_lane',False):return 0.,self.stop_offset
         if self.phase in ('idle','queued'):return speed,offset
         b=self.bridge;sc=self.sc;a=self.action
@@ -437,7 +441,7 @@ class StudyRequests:
 
     def outcome(self):
         return dict(action=self.action,phase='applying' if self.phase=='queued' else self.phase,status=self.status,
-                    summary=self.summary,observed_s=round(self.observed,2),observe_s=20.,
+                    summary=self.summary,observed_s=round(self.observed,2),observe_s=0. if self.finish_after_horn else 20.,
                     message=('주행이 끝났어요.' if self.finish_after_horn else '주변 상황을 확인했어요.') if self.phase=='complete' else self.feedback)
 
     def public(self):
@@ -447,7 +451,7 @@ class StudyRequests:
                     condition=self.condition,cancellable=not self.finish_after_horn and self.phase in ('queued','applying','observing'),
                     repeatable=self.phase=='observing' and self.action in ('horn','widen','lateral','inspect'),
                     repeat_count=self.repeat_count,view_seen=self.view_seen,service_end=self.service_end,
-                    safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
+                    safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
                     source='scripted passenger request and physical CARLA state; not live remote assistance')
 
 

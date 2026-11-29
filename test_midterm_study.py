@@ -71,17 +71,30 @@ class MidtermTests(unittest.TestCase):
         self.assertEqual(self.sc.study.phase,'applying')
         self.assertFalse(self.sc.completed)
 
-    def test_congestion_horn_requires_confirmation_countdown_then_observation(self):
-        self.sc.profile='congestion';self.b.profile='congestion'
-        self.select('study_horn');self.cmd('study_horn')
-        self.assertEqual(self.sc.horn_count,0)
-        self.assertEqual(self.sc.study.phase,'queued')
-        self.sc.tick(self.sc.study.request_delay+.1,True,30,5.5);self.sc.study.tick(.1,True)
-        self.assertEqual(self.sc.horn_count,1)
+    def test_congestion_horn_executes_once_and_ends_on_audio_without_observation(self):
+        self.sc.profile='congestion';self.b.profile='congestion';self.b.command={'mode':'auto'}
+        self.select('study_horn');self.assertEqual(self.sc.horn_count,0)
+        self.cmd('study_horn')
+        self.assertEqual(self.sc.horn_count,1);self.assertEqual(self.sc.study.phase,'applying')
         self.assertEqual(self.sc.public()['horn_duration_s'],2.2)
         self.assertEqual(self.sc.study.targets(30.,0.),(30.,0.))
+        self.assertFalse(self.sc.completed);self.assertEqual(self.sc.study.outcome()['observe_s'],0.)
+        self.assertFalse(self.sc.study.public()['repeatable'])
+        self.cmd('study_horn_finished')
+        self.assertTrue(self.sc.completed);self.assertEqual(self.sc.completion_reason,'horn_audio_finished')
+        self.assertEqual(self.sc.study.status,'achieved');self.assertEqual(self.b.command['mode'],'paused')
+        self.assertEqual(self.sc.study.targets(30.,0.)[0],0.)
+        self.cmd('study_horn_finished');self.assertEqual(self.sc.horn_count,1)
+
+    def test_horn_without_browser_ack_ends_promptly_without_claiming_audio_success(self):
+        self.sc.profile='congestion';self.b.profile='congestion'
+        self.select('study_horn')
+        with patch('midterm_study.time.monotonic',return_value=100.):self.cmd('study_horn')
+        with patch('midterm_study.time.monotonic',return_value=102.):self.sc.study.tick(.1,True)
         self.assertFalse(self.sc.completed)
-        self.assertEqual(self.sc.study.outcome()['observe_s'],20.)
+        with patch('midterm_study.time.monotonic',return_value=103.):self.sc.study.tick(.1,True)
+        self.assertTrue(self.sc.completed);self.assertEqual(self.sc.completion_reason,'horn_audio_timeout')
+        self.assertEqual(self.sc.study.status,'unfulfilled')
 
     def test_lane_request_interpolates_instead_of_jumping(self):
         study=self.sc.study;study.phase='applying';study.action='pass';study.target_offset=-3.5
@@ -99,10 +112,10 @@ class MidtermTests(unittest.TestCase):
             self.assertEqual(study.steering_offset(120.,0.),-1.75)
 
     def test_acknowledgement_delay_uses_current_interface_language(self):
-        self.select('study_horn')
+        self.select('study_widen')
         with patch('research_voice.intent_delay',return_value=6.) as delay:
-            self.cmd('study_horn',language='zh')
-            delay.assert_called_once_with('horn','zh')
+            self.cmd('study_widen',language='zh')
+            delay.assert_called_once_with('widen','zh')
         self.assertEqual(self.sc.study.request_delay,6.)
 
     def test_opening_ai_does_not_end_or_pause_congestion(self):
@@ -112,20 +125,19 @@ class MidtermTests(unittest.TestCase):
         self.assertEqual(self.b.command['mode'],'auto')
 
     def test_selection_does_not_act_and_countdown_cancel(self):
-        self.select('study_horn');self.assertEqual(self.sc.horn_count,0)
-        self.cmd('study_horn');self.sc.study.tick(.1,True)
-        self.assertEqual(self.sc.horn_count,0)
+        self.select('study_widen');self.cmd('study_widen');self.sc.study.tick(.1,True)
+        self.assertEqual(self.sc.study.phase,'queued')
         self.cmd('study_cancel_pending');self.sc.tick(4,True,30,6.5);self.sc.study.tick(.1,True)
-        self.assertEqual(self.sc.horn_count,0);self.assertEqual(self.sc.study.phase,'idle')
+        self.assertEqual(self.sc.study.phase,'idle');self.assertEqual(self.sc.desired_gap,24.)
 
     def test_countdown_uses_drive_time_and_executes_once(self):
-        self.select('study_horn');self.cmd('study_horn')
+        self.select('study_widen');self.cmd('study_widen')
         for _ in range(50):self.sc.tick(.1,False,0,6.5);self.sc.study.tick(.1,False)
-        self.assertEqual(self.sc.horn_count,0)
+        self.assertEqual(self.sc.study.phase,'queued')
         self.sc.tick(self.sc.study.request_delay+.01,True,30,6.5);self.sc.study.tick(.1,True)
-        self.assertEqual(self.sc.horn_count,1)
+        self.assertEqual(self.sc.study.phase,'applying');goal=self.sc.study.gap_goal
         for _ in range(10):self.sc.study.tick(.1,True)
-        self.assertEqual(self.sc.horn_count,1)
+        self.assertEqual(self.sc.study.gap_goal,goal)
 
     def test_condition_a_has_only_fixed_requests(self):
         self.b.condition='A';self.sc.study.condition='A'
@@ -141,10 +153,10 @@ class MidtermTests(unittest.TestCase):
         self.assertEqual(study.targets(30.,0.)[0],0.)
 
     def test_execution_uses_prepared_voice_metadata_without_disk_io(self):
-        self.sc.study.ack_delays={('zh','horn'):6.}
-        self.select('study_horn')
+        self.sc.study.ack_delays={('zh','widen'):6.}
+        self.select('study_widen')
         with patch('research_voice.intent_delay',side_effect=AssertionError('No disk reads while moving')):
-            self.cmd('study_horn',language='zh')
+            self.cmd('study_widen',language='zh')
         self.assertEqual(self.sc.study.request_delay,6.)
 
     def test_widen_requires_measured_gap(self):

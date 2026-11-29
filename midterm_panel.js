@@ -119,6 +119,10 @@ function post(action,details={}){
  });sendTail=task;return task;
 }
 function record(action,details={}){post(action,details).catch(()=>{})}
+addEventListener('hongik-horn-ended',e=>{
+ if(e.detail?.session===session?.session_id&&event?.study?.finish_after_horn&&event.study.action==='horn'&&!scenarioComplete())
+  post('study_horn_finished',{horn_count:latestData?.nurec?.scenario?.horn_count}).catch(showError);
+});
 function feedback(text){$('research-feedback').textContent=text;$('research-feedback').hidden=!text}
 function showError(error){localFeedback=error.message||'요청을 확인하지 못했습니다.';feedbackBaseline=event?.feedback||'';render()}
 function isCurrent(token){return token===generation&&!dialog.hidden}
