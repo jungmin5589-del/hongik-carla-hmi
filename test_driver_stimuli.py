@@ -24,10 +24,20 @@ class DriverStimulusTests(unittest.TestCase):
   route=NS(length=1000.,project=lambda xy,previous:(200. if previous is None else 420.,0.))
   self.assertEqual(actor_route_distance(route,[200.,0.],500.,200.),200.)
   self.assertEqual(actor_route_distance(route,[200.,0.],500.),200.)
- def test_platoons_have_variation_and_real_openings(self):
-  rows=fast_positions();gaps=[b-a for a,b in zip(rows,rows[1:])]+[rows[0]+FAST_CYCLE-rows[-1]]
-  self.assertEqual(len(rows),18);self.assertGreater(len(set(gaps)),4)
-  self.assertGreaterEqual(min(gaps),16.);self.assertGreater(max(gaps),180.)
+ def test_dense_pool_fills_the_recycling_corridor(self):
+  from traffic_intro import FAST_FRONT,FAST_REAR,FAST_COUNT
+  rows=fast_positions();gaps=[b-a for a,b in zip(rows,rows[1:])]
+  self.assertEqual(len(rows),FAST_COUNT);self.assertEqual(len(rows),24)
+  self.assertGreater(len(set(gaps)),3)
+  self.assertGreaterEqual(min(gaps),17.);self.assertLessEqual(max(gaps),20.)
+  self.assertLessEqual(rows[0],-FAST_REAR);self.assertGreater(rows[-1],FAST_FRONT)
+ def test_fast_flow_ramps_after_ten_seconds_without_speed_steps(self):
+  from traffic_intro import passing_speed
+  self.assertEqual(passing_speed(0,9.)+2.-math.sin(9.*.06),55.)
+  self.assertGreater(passing_speed(0,24.),88.)
+  for i in range(24):
+   for k in range(300):
+    self.assertLess(abs(passing_speed(i,k*.1+.1)-passing_speed(i,k*.1)),.4)
 
 class LargeVehicleTests(unittest.TestCase):
  def test_convoy_keeps_intro_and_never_overrides_front_braking(self):

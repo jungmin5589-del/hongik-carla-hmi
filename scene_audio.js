@@ -28,11 +28,25 @@
   }
   stop(){for(const s of this.active)try{s.stop()}catch{}this.active.clear();this.last=null;this.distance=0}
  }
+ class TurnSignal{
+  constructor(ctx){this.ctx=ctx;this.active=new Set();this.lastBeat=null;this.count=0}
+  update(left,elapsed){
+   if(!left){this.stop();return}
+   const beat=Math.floor(elapsed/.4);if(beat===this.lastBeat)return;this.lastBeat=beat;
+   const ctx=this.ctx,n=Math.ceil(ctx.sampleRate*.025),buffer=ctx.createBuffer(1,n,ctx.sampleRate),data=buffer.getChannelData(0);
+   for(let i=0;i<n;i++)data[i]=(Math.random()*2-1)*Math.exp(-i/(ctx.sampleRate*.003));
+   const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+   source.buffer=buffer;filter.type='bandpass';filter.frequency.value=beat%2?1400:2100;filter.Q.value=.8;gain.gain.value=.24;
+   source.connect(filter).connect(gain).connect(ctx.destination);this.active.add(source);this.count++;
+   source.onended=()=>{this.active.delete(source);for(const node of [source,filter,gain])node.disconnect()};source.start();
+  }
+  stop(){this.lastBeat=null;for(const source of this.active)try{source.stop()}catch{}this.active.clear()}
+ }
  class SceneAudio{
   constructor(){
    this.session=null;this.ctx=null;this.outside=null;this.nodes=[];this.hits=new Set();this.lastNotice=0;this.lastKnock=0;this.lastHorn=0;this.lastEnd=-1000;this.retryAt=0;this.error=null;this.elapsed=0;
    this.gate=new root.CityExteriorSound.SpeechGate();this.lease=new AudioLease(crypto.randomUUID(),()=>this.stop());
-   this.arm=()=>{const C=root.AudioContext||root.webkitAudioContext;if(C&&!this.ctx){this.ctx=new C();this.steps=new Footsteps(this.ctx)}this.ctx?.resume().then(()=>{this.error=null;this.lease.claim();this.button.hidden=true}).catch(e=>{this.error=e.name;this.button.hidden=false})};
+   this.arm=()=>{const C=root.AudioContext||root.webkitAudioContext;if(C&&!this.ctx){this.ctx=new C();this.steps=new Footsteps(this.ctx);this.indicator=new TurnSignal(this.ctx)}this.ctx?.resume().then(()=>{this.error=null;this.lease.claim();this.button.hidden=true}).catch(e=>{this.error=e.name;this.button.hidden=false})};
    document.addEventListener('pointerdown',this.arm);document.addEventListener('keydown',this.arm);
    this.button=document.createElement('button');this.button.id='scene-audio-enable';this.button.hidden=true;this.button.textContent='장면 소리 켜기';this.button.onclick=this.arm;this.button.style.cssText='border:1px solid #dce3ed;border-radius:8px;padding:7px 10px;background:white;color:#3e6ae1';
    (document.querySelector('.top-right')||document.querySelector('#settings-sheet')||document.body).append(this.button);
@@ -44,7 +58,7 @@
    }};
   }
   stopVoice(){this.outside?.pause();this.outside?.remove();this.outside=null;for(const n of this.nodes)try{n.disconnect()}catch{}this.nodes=[];this.meter=null}
-  stop(){this.stopVoice();this.steps?.stop();this.mechanical?.dispose();this.mechanical=null;for(const h of this.hits)try{h.stop()}catch{}this.hits.clear();this.lease.release()}
+  stop(){this.stopVoice();this.indicator?.stop();this.steps?.stop();this.mechanical?.dispose();this.mechanical=null;for(const h of this.hits)try{h.stop()}catch{}this.hits.clear();this.lease.release()}
   voice(key,cue){
    this.stopVoice();const a=new Audio(root.HongikLocale?.audioURL(key)||'/api/narration/audio/'+key+'.wav');this.outside=a;a.id='city-exterior-audio';a.dataset.voiceKey=key;a.hidden=true;document.body.append(a);
    const ctx=this.ctx,source=ctx.createMediaElementSource(a),filter=ctx.createBiquadFilter(),pan=ctx.createStereoPanner(),gain=ctx.createGain(),meter=ctx.createAnalyser();
@@ -72,6 +86,7 @@
     if(!running)this.gate.offer(ex?.voice_cue,s.elapsed_s,false);
     this.lastKnock=ex?.knock_count||0;this.lastHorn=s.horn_count||0;this.stop();return;
    }
+   this.indicator?.update(s.study?.turn_signal==='left',s.elapsed_s);
    const speaking=document.getElementById('research-sohee-audio')?.paused===false;if(speaking)this.lastEnd=performance.now();
    if(s.horn_count>this.lastHorn){if(this.anticipatedHorn!==s.horn_count)this.horn(s.horn_duration_s);this.anticipatedHorn=null}this.lastHorn=s.horn_count||0;
    this.gate.offer(ex?.voice_cue,s.elapsed_s,!c?.actor_retreat);
@@ -85,7 +100,7 @@
    if(s.id==='city_rattle'&&c?.rattle_active){if(!this.mechanical)this.mechanical=new root.UnderbodySound.Player(this.ctx);this.mechanical.update(data.nurec.speed_kph,speaking)}else if(this.mechanical){this.mechanical.dispose();this.mechanical=null}
    root.passengerNarration?.setDuck?.(speaking?.16:this.outside&&!this.outside.paused?.30:c?.rattle_active?.60:1);
   }
-  diagnostics(){let rms=0;if(this.meter&&this.outside&&!this.outside.paused){const a=new Float32Array(256);this.meter.getFloatTimeDomainData(a);rms=Math.sqrt(a.reduce((n,v)=>n+v*v,0)/a.length)}return {context:this.ctx?.state||'unarmed',owner:this.lease.isOwner(),voice:this.outside?.dataset.voiceKey||null,url:this.outside?.currentSrc||null,time:this.outside?.currentTime||0,paused:this.outside?.paused??true,rms,error:this.error,footsteps:this.steps?.status||'unarmed',footstepCount:this.steps?.count||0}}
+  diagnostics(){let rms=0;if(this.meter&&this.outside&&!this.outside.paused){const a=new Float32Array(256);this.meter.getFloatTimeDomainData(a);rms=Math.sqrt(a.reduce((n,v)=>n+v*v,0)/a.length)}return {context:this.ctx?.state||'unarmed',owner:this.lease.isOwner(),voice:this.outside?.dataset.voiceKey||null,url:this.outside?.currentSrc||null,time:this.outside?.currentTime||0,paused:this.outside?.paused??true,rms,error:this.error,footsteps:this.steps?.status||'unarmed',footstepCount:this.steps?.count||0,indicatorClicks:this.indicator?.count||0}}
  }
- const api={AudioLease,Footsteps,SceneAudio};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HongikSceneSound=api;
+ const api={AudioLease,Footsteps,TurnSignal,SceneAudio};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HongikSceneSound=api;
 })(globalThis);

@@ -295,7 +295,7 @@ def left_lane_clear(bridge):
     extents={item['actor'].id:item.get('extent') for item in bridge.vehicles}
     tracked={item['actor'].id:item.get('s') for item in bridge.vehicles}
     for actor in bridge.world.get_actors().filter('vehicle.*'):
-        if actor.id==bridge.ego.id:continue
+        if actor.id==bridge.ego.id or any(v['actor'].id==actor.id and v.get('staged_fast') for v in bridge.vehicles):continue
         loc=actor.get_location()
         s=actor_route_distance(bridge.route,[loc.x,loc.y],bridge.ego_s,tracked.get(actor.id))
         if abs(s-bridge.ego_s)>35.:continue

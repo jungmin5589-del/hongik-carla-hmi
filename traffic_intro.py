@@ -24,17 +24,25 @@ def lead_targets(profile,elapsed,practice=False,settled=False):
  speed=34.+6.*math.sin(t*.23)+3.*math.sin(t*.51)-12.*dip
  return 35.+ramp*(speed-35.),ramp*(1.6+amplitude*(.2 if settled else 1.)*math.sin(t*2*math.pi/10.5))
 
-# Two finite platoons, with irregular headways and one safe overtaking window
-# per group. Positions and speeds do not change when a UI option is selected.
-FAST_CYCLE=960.
-FAST_REAR=220.
+# Fixed fleet fills the rear/forward corridor without a 300 m startup hole.
+# Passing windows are spatial and independent of passenger button clicks.
+FAST_REAR=120.
+FAST_FRONT=240.
+FAST_HEADWAYS=(17.,19.,18.,20.,17.5,19.5)
+FAST_COUNT=24
+FAST_CYCLE=sum(FAST_HEADWAYS[i%len(FAST_HEADWAYS)] for i in range(FAST_COUNT))
+
 def fast_positions():
- return [-FAST_REAR+g*480.+v for g in range(2) for v in (0.,17.,37.,53.,76.,94.,115.,137.,156.)]
+ positions=[];s=-FAST_REAR
+ for i in range(FAST_COUNT):
+  positions.append(s);s+=FAST_HEADWAYS[i%len(FAST_HEADWAYS)]
+ return positions
+
 
 def passing_speed(index,elapsed,profile='congestion'):
  import math
  if profile!='congestion':return 51.+(index%3)*4.+2.*math.sin(elapsed*.08+index)
- return blend(55.,88.,elapsed,30.,42.)+(index%3-1)*2.+math.sin(elapsed*.06+index)
+ return blend(55.,91.,elapsed,10.,24.)+(index%3-1)*2.+math.sin(elapsed*.06+index)
 
 def following_gap(profile,elapsed):
  return blend(INTRO_GAP,NOVICE_GAP if profile=='congestion' else 6.5,elapsed)

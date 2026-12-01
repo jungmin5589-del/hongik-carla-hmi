@@ -1,4 +1,6 @@
-const assert=require('node:assert/strict'),{AudioLease}=require('./scene_audio.js'),{SpeechGate}=require('./exterior_sound.js');
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+function load(name){const m={exports:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,name),'utf8'),{module:m,Date,globalThis});return m.exports}
+const {AudioLease}=load('scene_audio.js'),{SpeechGate}=load('exterior_sound.js');
 let value=null,now=100;const store={getItem:()=>value,setItem:(k,v)=>value=v,removeItem:()=>value=null};
 const a=new AudioLease('a',()=>{},{store,now:()=>now}),b=new AudioLease('b',()=>{},{store,now:()=>now});
 a.claim();assert(a.owns());assert(!b.owns());b.claim();assert(!a.owns());assert(b.owns());
@@ -6,3 +8,21 @@ a.release();assert(b.owns(),'Old tab cannot release the active tab');now+=7000;a
 const gate=new SpeechGate(),cue={index:1,key:'call',expires_s:12};gate.offer(cue,5);assert.equal(gate.take(5,false),'call');gate.retry(cue,6);assert.equal(gate.take(6,false),'call','Rejected browser playback is retryable');
 gate.retry(cue,13);assert.equal(gate.take(13,false),null,'Expired speech is never replayed');
 console.log('PASS single audio owner, explicit takeover, expiry and rejected-play retry');
+// A real WebAudio render verifies that the relay click has signal energy.
+async function checkIndicator(){
+ const {createRequire}=require('node:module'),path=require('node:path');
+ const req=createRequire(path.join(require('node:os').homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/package.json'));
+ const browser=await req('playwright').chromium.launch({channel:'msedge',headless:true});
+ try{
+  const page=await browser.newPage();await page.addScriptTag({path:path.join(__dirname,'scene_audio.js')});
+  const result=await page.evaluate(async()=>{
+   const ctx=new OfflineAudioContext(1,48000,48000),signal=new HongikSceneSound.TurnSignal(ctx);
+   signal.update(true,0);signal.update(true,.1);const once=signal.count;
+   const buffer=await ctx.startRendering(),data=buffer.getChannelData(0);
+   const energy=data.reduce((s,x)=>s+x*x,0);signal.update(false,.2);
+   return {energy,once,pending:signal.active.size};
+  });assert.equal(result.once,1);assert(result.energy>.001);assert.equal(result.pending,0);
+  console.log('PASS actual decoded indicator audio, duplicate-update suppression and stop');
+ }finally{await browser.close()}
+}
+checkIndicator().catch(e=>{console.error(e);process.exitCode=1});

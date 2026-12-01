@@ -38,6 +38,32 @@ class MidtermTests(unittest.TestCase):
             route=SimpleNamespace(length=100.,sample=lambda s,offset:([s,offset,0.],0.)))
         bay=find_nearby_parking(b)
         self.assertGreater(bay['s'],b.scenario.start_s);self.assertLess(bay['offset'],3.5)
+    def test_left_indicator_covers_wait_and_change_but_stops_after_alignment(self):
+        st=self.sc.study;st.action='pass';st.phase='queued'
+        self.assertIsNone(st.turn_signal())
+        st.phase='applying';self.assertEqual(st.public()['turn_signal'],'left')
+        st.lane_started=True;st.target_offset=-3.5;st.offset=-2.
+        self.assertEqual(st.turn_signal(),'left')
+        st.offset=-3.4;self.assertIsNone(st.turn_signal())
+        st.offset=0.;self.sc.completed=True;self.assertIsNone(st.turn_signal())
+    def test_night_lane_change_is_continuous_over_shorter_run_in(self):
+        st=self.sc.study;st.lane_start_s=100.;st.lane_start_offset=0.;st.target_offset=-3.5
+        rows=[st.lane_offset(100.+i*.1) for i in range(321)]
+        self.assertEqual(rows[0],0.);self.assertAlmostEqual(rows[-1],-3.5)
+        self.assertTrue(all(b<=a for a,b in zip(rows,rows[1:])))
+        self.assertLess(max(abs(b-a) for a,b in zip(rows,rows[1:])),.025)
+
+    def test_hidden_queue_does_not_block_but_active_fast_rear_car_still_does(self):
+        from midterm_study import rear_approach_clear
+        from types import SimpleNamespace as N
+        actor=N(get_location=lambda:N(x=70.,y=-3.5),get_velocity=lambda:N(length=lambda:30.))
+        b=N(ego=N(get_velocity=lambda:N(length=lambda:20.)),ego_s=100.,
+            route=N(length=1000.,width=3.5,project=lambda xy,previous:(xy[0],0.),sample=lambda s:([s,0.,0.],0.)),
+            vehicles=[{},dict(actor=actor,s=70.,extent=N(y=1.),staged_fast=True)])
+        self.assertTrue(rear_approach_clear(b))
+        b.vehicles[1]['staged_fast']=False
+        self.assertFalse(rear_approach_clear(b))
+
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.sc=StudyNative('night',Path(self.temp.name)/'events.jsonl')

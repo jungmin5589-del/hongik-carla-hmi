@@ -67,22 +67,26 @@ class ReleaseTests(unittest.TestCase):
         positions[1]=-60.
         self.assertIsNone(flow.candidate(positions,100.))
 
-    def test_fixed_pool_has_no_starved_car_or_second_lap_overlap(self):
+    def test_fixed_pool_has_no_starved_car_or_long_vanishing_interval(self):
         from passing_traffic import PassingRelease
-        from traffic_intro import fast_positions
+        from traffic_intro import fast_positions,passing_speed,FAST_FRONT,FAST_REAR,FAST_HEADWAYS,FAST_COUNT
         ego=100.;positions={i:ego+s for i,s in enumerate(fast_positions())}
-        flow=PassingRelease(min(positions,key=positions.get));counts={i:0 for i in positions}
-        for step in range(3000):
-            ego+=30/3.6*.1
-            positions={i:s+88/3.6*.1 for i,s in positions.items()}
-            if step>=300:
-                actor=flow.candidate(positions,ego)
-                if actor is not None:
-                    dest=flow.destination(positions[actor],ego,[s for i,s in positions.items() if i!=actor],positions[flow.last_id],58/3.6)
-                    if dest is not None:positions[actor]=dest;flow.released(actor);counts[actor]+=1
+        flow=PassingRelease(0,front=FAST_FRONT,rear=FAST_REAR,batch=20,headways=FAST_HEADWAYS,slot_clearance=17.)
+        counts={i:0 for i in positions};empty=max_empty=0.
+        for step in range(6000):
+            t=step*.05;ego+=30/3.6*.05
+            positions={i:s+passing_speed(i,t)/3.6*.05 for i,s in positions.items()}
+            actor=flow.candidate(positions,ego)
+            if actor is not None:
+                dest=flow.destination(positions[actor],ego,[s for i,s in positions.items() if i!=actor],positions[flow.last_id],61/3.6)
+                if dest is not None:positions[actor]=dest;flow.released(actor);counts[actor]+=1
+            if t>30.:
+                empty=empty+.05 if not any(-30.<s-ego<100. for s in positions.values()) else 0.
+                max_empty=max(max_empty,empty)
             self.assertLess(max(positions.values())-ego,1500.)
-        self.assertGreaterEqual(min(counts.values()),1)
-        self.assertEqual(len(positions),18)
+        self.assertGreaterEqual(min(counts.values()),5)
+        self.assertEqual(len(positions),FAST_COUNT)
+        self.assertLess(max_empty,6.,'Only brief physical passing windows may interrupt nearby traffic')
 
 
     def test_dense_background_convoy_does_not_open_a_large_reentry_slot(self):

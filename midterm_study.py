@@ -348,7 +348,7 @@ class StudyRequests:
         return self.base_lateral+(self.safe_bay['offset']-self.base_lateral)*u
 
     def lane_offset(self,distance):
-        u=min(1.,max(0.,(distance-self.lane_start_s)/40.))
+        u=min(1.,max(0.,(distance-self.lane_start_s)/(32. if self.sc.profile=='night' else 40.)))
         u=u**3*(10.-15.*u+6.*u*u)
         return self.lane_start_offset+(self.target_offset-self.lane_start_offset)*u
 
@@ -410,7 +410,7 @@ class StudyRequests:
             # Commit to one continuous mapped path. Advancing the timer while
             # halted used to skip sideways when a car cleared the lane.
             lateral=self.lane_offset(b.ego_s)
-            return (40. if a=='pass' else 36.),lateral
+            return (48. if a=='pass' else 36.),lateral
         if a=='slow':return min(12.,speed),offset
         if a=='support':return (0. if sc.profile in ('carpool','yield') else min(speed,12.)),offset
         return speed,offset
@@ -444,6 +444,10 @@ class StudyRequests:
                     summary=self.summary,observed_s=round(self.observed,2),observe_s=0. if self.finish_after_horn else 20.,
                     message=('주행이 끝났어요.' if self.finish_after_horn else '주변 상황을 확인했어요.') if self.phase=='complete' else self.feedback)
 
+    def turn_signal(self):
+        changing=self.action in ('merge','pass') and self.phase=='applying'
+        return 'left' if changing and not self.sc.completed and (not self.lane_started or abs(self.offset-self.target_offset)>.35) else None
+
     def public(self):
         sc=self.sc
         elapsed=sc.elapsed-self.pending_at if self.pending_at is not None else 0.
@@ -451,7 +455,7 @@ class StudyRequests:
                     condition=self.condition,cancellable=not self.finish_after_horn and self.phase in ('queued','applying','observing'),
                     repeatable=self.phase=='observing' and self.action in ('horn','widen','lateral','inspect'),
                     repeat_count=self.repeat_count,view_seen=self.view_seen,service_end=self.service_end,
-                    safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
+                    turn_signal=self.turn_signal(),safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
                     source='scripted passenger request and physical CARLA state; not live remote assistance')
 
 
@@ -459,6 +463,7 @@ def rear_approach_clear(b):
     """A distant fast vehicle can still close before a lane change finishes."""
     ego_speed=b.ego.get_velocity().length()
     for item in b.vehicles[1:]:
+        if item.get('staged_fast'):continue
         actor=item['actor'];loc=actor.get_location()
         s=actor_route_distance(b.route,[loc.x,loc.y],b.ego_s,item.get('s'))
         centre,yaw=b.route.sample(s)
