@@ -12,8 +12,8 @@ class IntroTests(unittest.TestCase):
    for t in (30,40,45,50,55,60,65,70):
     before=lead_targets(profile,t-.001);after=lead_targets(profile,t+.001)
     self.assertLess(abs(before[0]-after[0]),.01);self.assertLess(abs(before[1]-after[1]),.01)
-  self.assertEqual(following_gap('congestion',45),4.)
-  self.assertEqual(following_gap('night',45),6.5)
+  self.assertEqual(following_gap('congestion',45),1.)
+  self.assertEqual(following_gap('night',45),1.)
  def test_pausing_does_not_advance_onset(self):
   with tempfile.TemporaryDirectory() as d:
    for profile in ('congestion','night'):
@@ -27,11 +27,11 @@ class IntroTests(unittest.TestCase):
      else:
       self.assertFalse(sc.onset)
       sc.tick(10.,True,30,9.);self.assertFalse(sc.onset)
-      sc.tick(.8,True,20,5.5);self.assertFalse(sc.onset)
-      sc.tick(20.,False,0,5.5);self.assertFalse(sc.onset)
+      sc.tick(.8,True,20,1.5);self.assertFalse(sc.onset)
+      sc.tick(20.,False,0,1.5);self.assertFalse(sc.onset)
       sc.tick(.2,True,25,7.);self.assertFalse(sc.onset)
-      sc.tick(1.,True,20,5.5);self.assertFalse(sc.onset)
-      sc.tick(.6,True,20,5.5);self.assertTrue(sc.onset)
+      sc.tick(1.,True,20,1.5);self.assertFalse(sc.onset)
+      sc.tick(.6,True,20,1.5);self.assertTrue(sc.onset)
       at=sc.onset_elapsed;sc.tick(3.,True,20,12.);self.assertTrue(sc.onset);self.assertEqual(sc.onset_elapsed,at)
     finally:sc.events.close()
  def test_truck_columns_keep_spacing_through_transition(self):

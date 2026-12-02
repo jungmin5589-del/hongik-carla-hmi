@@ -1,18 +1,27 @@
 """Small scalar controls; distances are bumper gaps and speeds are m/s."""
 import math
 
-def following_speed(speed,leader_speed,gap,desired_gap=7.,preferred=25.,reaction=.35):
-    if gap<=2.5:return 0.
+def following_speed(speed,leader_speed,gap,desired_gap=7.,preferred=25.,reaction=.35,minimum_gap=2.5):
+    if gap<=minimum_gap:return 0.
     gap=max(0.,gap);leader_speed=max(0.,leader_speed);speed=max(0.,speed)
     # A reaction allowance and differential braking bound supplement gap tracking.
-    b=4.;room=max(0.,gap-2.5)
+    b=4.;room=max(0.,gap-minimum_gap)
     safe=max(0.,-b*reaction+math.sqrt((b*reaction)**2+leader_speed**2+2*b*room))
     nominal=max(0.,leader_speed+.55*(gap-desired_gap))
     return min(max(0.,preferred),nominal,safe)
 
-def imminent_contact(speed,leader_speed,gap):
+def imminent_contact(speed,leader_speed,gap,minimum_gap=1.5,horizon=1.5):
     closing=max(0.,speed-leader_speed)
-    return gap<1.5 or closing>.5 and gap/closing<1.5
+    return gap<minimum_gap or closing>.5 and gap/closing<horizon
+
+
+def close_trial_following(profile,practice=False):
+    """Only the two deliberate near-following simulator stimuli use this envelope.
+
+    Background traffic and ordinary driving retain the normal braking margins.
+    These are simulation control settings, not a road-driving recommendation.
+    """
+    return dict(reaction=.06,minimum_gap=.35) if profile in ('congestion','night') and not practice else {}
 
 def longitudinal(speed,target,previous_target,dt,emergency=False,running=True):
     if not running or emergency:return 0.,1.,0.

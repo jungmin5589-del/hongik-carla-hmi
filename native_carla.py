@@ -37,10 +37,10 @@ from fallen_cargo import CargoScenario, CargoActor, OPTIONS as CARGO_OPTIONS, na
 from lab_settings import sun_altitude
 from research_store import ResearchStore
 from runtime_version import REVISION
-from traffic_intro import ONSET_SECONDS,INTRO_GAP,NOVICE_GAP,blend,following_gap,truck_formation,lead_targets
+from traffic_intro import ONSET_SECONDS,INTRO_GAP,NOVICE_GAP,DROWSY_GAP,blend,following_gap,truck_formation,lead_targets
 from traffic_intro import fast_positions,passing_speed,limited_offset,large_vehicle_positions,large_vehicle_speed,convoy_speed,FAST_FRONT,FAST_REAR,FAST_HEADWAYS
 from passing_traffic import recycle_destination,PassingRelease
-from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step
+from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step,close_trial_following
 
 ROOT = Path(__file__).resolve().parent
 PORT, RPC = 8774, 2026
@@ -54,7 +54,7 @@ class NativeScenario(Scenario2):
         self.profile = profile
         self.TYPE_ID = 'congestion_long' if profile == 'congestion' else 'dense_fog' if profile == 'fog' else 'drowsy_night'
         if profile == 'congestion':self.FAST_SPEED=25.
-        self.BASE_GAP = 8. if profile == 'fog' else 6.5 if profile == 'night' else NOVICE_GAP if profile == 'congestion' else 9.
+        self.BASE_GAP = 8. if profile == 'fog' else DROWSY_GAP if profile == 'night' else NOVICE_GAP if profile == 'congestion' else 9.
         self.WIDE_GAP = 36. if profile == 'fog' else 28.
         self.ONSET_SECONDS = ONSET_SECONDS if profile in ('congestion','night') else 10.
         self.lock = threading.RLock()
@@ -83,7 +83,7 @@ class NativeScenario(Scenario2):
                     self.log('traffic_stimulus_started',renderer='CARLA RGB',profile=self.profile)
                 ready=self.elapsed>=self.ONSET_SECONDS
                 if self.profile=='congestion':
-                    self.close_following_s=self.close_following_s+max(0.,dt) if ready and 0.<gap<=6. else 0.
+                    self.close_following_s=self.close_following_s+max(0.,dt) if ready and 0.<gap<=2.2 else 0.
                     ready=ready and self.close_following_s>=1.5
                 if not self.onset and ready:
                     self.onset = True
@@ -140,7 +140,7 @@ class NativeScenario(Scenario2):
                           state_source='CARLA actor state and scripted stimulus; not perception inference')
             if self.profile == 'congestion':
                 result['layout'] = 'four_lane_blockade'
-                result['alert_readiness']=dict(close_following_s=round(self.close_following_s,2),gap_threshold_m=6.,hold_s=1.5,traffic_started_s=self.traffic_started_at)
+                result['alert_readiness']=dict(close_following_s=round(self.close_following_s,2),gap_threshold_m=2.2,hold_s=1.5,traffic_started_s=self.traffic_started_at)
             elif self.profile == 'night':
                 result['layout'] = 'two_lane_boundary_weaving'
             else:
@@ -658,15 +658,16 @@ class NativeBridge:
                     if fog:target=30.-15.*fog_density(elapsed)/99.
                     lead['speed']=target
                     experiment=getattr(self,'experiment_spec',None)
+                    practice=bool(experiment and experiment['practice'])
+                    close_parameters=close_trial_following(self.profile,practice)
                     if self.profile in ('congestion','night'):
-                        practice=bool(experiment and experiment['practice'])
                         lead['speed'],requested_offset=lead_targets(self.profile,elapsed,practice,elapsed<sc.settle_until)
                         lead['offset']=limited_offset(lead['offset'],requested_offset,dt if driving else 0.)
                         target=lead['speed']
                         if not practice and getattr(getattr(sc,'study',None),'phase','idle')=='idle' and not getattr(getattr(sc,'study',None),'action',None):
                             sc.desired_gap=following_gap(self.profile,elapsed)
                     lead_speed=snapshot.find(lead['actor'].id).get_velocity().length()*3.6
-                    ego['speed']=safe_following_speed(speed/3.6,lead_speed/3.6,gap,sc.desired_gap,35./3.6)*3.6
+                    ego['speed']=safe_following_speed(speed/3.6,lead_speed/3.6,gap,sc.desired_gap,35./3.6,**close_parameters)*3.6
                     if sc.outcome.phase in ('stopping','complete') or elapsed>=300:ego['speed']=0.
                     ego['offset']=0.
                     if getattr(sc,'study',None):ego['speed'],ego['offset']=sc.study.targets(ego['speed'],ego['offset'])
@@ -755,8 +756,9 @@ class NativeBridge:
                             ahead=min(candidates,key=lambda other:other['s'])
                             bumper_gap=ahead['s']-item['s']-ahead['extent'].x-item['extent'].x
                             front_speed=current[ahead['actor'].id][0]
-                            target_mps=safe_following_speed(v,front_speed,bumper_gap,sc.desired_gap if j==0 else 5. if item['role']=='truck' else 6.,target_mps)
-                            emergency=imminent_contact(v,front_speed,bumper_gap)
+                            near_lead=j==0 and ahead['role']=='lead' and bool(close_parameters)
+                            target_mps=safe_following_speed(v,front_speed,bumper_gap,sc.desired_gap if j==0 else 5. if item['role']=='truck' else 6.,target_mps,**(close_parameters if near_lead else {}))
+                            emergency=imminent_contact(v,front_speed,bumper_gap,minimum_gap=.4,horizon=.4) if near_lead else imminent_contact(v,front_speed,bumper_gap)
                         if item['role']=='truck':
                             rear=[other for other in self.vehicles if other is not item and other['actor'].id in positions and 0<item['s']-other['s']<70.]
                             if rear:

@@ -1,6 +1,17 @@
 import unittest
-from vehicle_following import following_speed,imminent_contact,longitudinal
+from vehicle_following import following_speed,imminent_contact,longitudinal,close_trial_following
 class FollowingTests(unittest.TestCase):
+ def test_one_meter_stimulus_tracks_a_moving_leader_without_forced_stop(self):
+  for profile in ('congestion','night'):
+   p=close_trial_following(profile)
+   self.assertAlmostEqual(following_speed(8.,8.,1.,1.,10.,**p),8.)
+   self.assertEqual(following_speed(8.,0.,.3,1.,10.,**p),0.)
+   self.assertTrue(imminent_contact(8.,0.,1.,minimum_gap=.4,horizon=.4))
+   self.assertFalse(imminent_contact(8.,8.,1.,minimum_gap=.4,horizon=.4))
+  self.assertEqual(close_trial_following('congestion',True),{})
+  self.assertEqual(close_trial_following('fog'),{})
+  self.assertEqual(following_speed(8.,8.,1.,1.,10.),0.)
+
  def test_stopped_leader_demands_braking_before_contact(self):
   self.assertLess(following_speed(10.,0.,10.,7.,10.),7.)
   self.assertTrue(imminent_contact(10.,0.,10.))

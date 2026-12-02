@@ -1,4 +1,5 @@
-/* Native sound design; NuRec uses a separate real interior field recording. */
+/* Prefer the verified interior field recording in both renderers.
+ * Native CARLA keeps a quiet procedural fallback when its recording is absent. */
 (function(root){
  'use strict';
  function cabinNoise(rate=48000,seconds=6,seed=473){
@@ -71,12 +72,14 @@
    if(!enabled||ctx?.state!=='running'||!latest?.connected||n.phase!=='live'||n.mode!=='auto'||s?.completed||!owns()){
     stop();status(!enabled?'꺼짐':ctx?.state!=='running'?'출발 버튼을 누르면 켜집니다':'정차·일시정지 중',!enabled?'disabled':ctx?.state!=='running'?'locked':'paused');return;
    }
-   const recorded=latest.renderer!=='CARLA RGB'&&n.renderer_backend!=='carla';
-   if(player&&kind!==recorded)stop();
-   if(recorded&&!recording){
-    if(!loading&&!failed){loading=true;fetch('/api/cabin-audio').then(r=>{if(!r.ok)throw new Error('recording unavailable');return r.json()}).then(r=>{if(!r.available)throw new Error('recording missing');recording=r;loading=false;update()}).catch(()=>{loading=false;failed=true;status('실제 주행 녹음 파일을 준비해 주세요','unavailable')})}
+   const requiresRecording=latest.renderer!=='CARLA RGB'&&n.renderer_backend!=='carla';
+   if(!recording&&!failed){
+    if(!loading){loading=true;fetch('/api/cabin-audio').then(r=>{if(!r.ok)throw new Error('recording unavailable');return r.json()}).then(r=>{if(!r.available||!root.RecordedCabin)throw new Error('recording missing');recording=r;loading=false;update()}).catch(()=>{loading=false;failed=true;update()})}
     status(failed?'실제 주행 녹음 파일을 준비해 주세요':'주행 녹음을 불러오고 있어요',failed?'unavailable':'loading');return;
    }
+   if(requiresRecording&&!recording){status('실제 주행 녹음 파일을 준비해 주세요','unavailable');return}
+   const recorded=Boolean(recording);
+   if(player&&kind!==recorded)stop();
    if(!player){
     kind=recorded;
     player=recorded?new root.RecordedCabin.Player(ctx,recording,()=>status('주행 녹음을 재생할 수 없어요','unavailable')):new Player(ctx);
@@ -84,9 +87,10 @@
    const talking=['research-sohee-audio','city-exterior-audio'].some(key=>{const a=document.getElementById(key);return a&&!a.paused&&!a.ended});
    player.update(n.speed_kph||0,latest.actors,talking,volume);
    if(player.failed){status('주행 녹음을 재생할 수 없어요','unavailable');return}
-   status(talking?'설명 중 · 소리를 낮췄습니다':recorded?((n.speed_kph||0)<.4?'정차 중 · 주행음 줄임':'실제 실내 주행 녹음 재생 중'):'주행 상태에 맞춰 재생 중','playing');
+   status(talking?'설명 중 · 소리를 낮췄습니다':recorded?((n.speed_kph||0)<.4?'정차 중 · 주행음 줄임':'실내 주행 녹음 · 속도 연동'):'기본 합성 주행음 · 실내 녹음 파일 없음','playing');
   }
   function unlock(){if(!enabled)return;const C=window.AudioContext||window.webkitAudioContext;if(!ctx&&C)ctx=new C();if(document.visibilityState==='visible')try{localStorage.setItem('hongik-driving-sound-owner',JSON.stringify({id,until:Date.now()+1400}))}catch{}ctx?.resume().then(update).catch(()=>{})}
+  root.HongikDrivingAudio={getState:()=>({enabled,volume,context:ctx?.state||'locked',playing:Boolean(player),source:player?(kind?'recorded-cabin':'procedural-native'):null,loading,recordingAvailable:Boolean(recording)})};
   document.addEventListener('pointerdown',unlock);document.addEventListener('keydown',unlock);
   const sheet=document.getElementById('settings-sheet');
   if(sheet){

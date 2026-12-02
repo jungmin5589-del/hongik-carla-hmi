@@ -1,7 +1,8 @@
 """Shared ON/OFF stimulus: ordinary traffic first, then a continuous transition."""
 ONSET_SECONDS=30.
 INTRO_GAP=24.
-NOVICE_GAP=4.
+NOVICE_GAP=1.
+DROWSY_GAP=1.
 def blend(a,b,t,start=30.,end=45.):
  u=min(1.,max(0.,(t-start)/(end-start)));u=u*u*(3.-2.*u)
  return a+(b-a)*u
@@ -45,7 +46,7 @@ def passing_speed(index,elapsed,profile='congestion'):
  return blend(55.,91.,elapsed,10.,24.)+(index%3-1)*2.+math.sin(elapsed*.06+index)
 
 def following_gap(profile,elapsed):
- return blend(INTRO_GAP,NOVICE_GAP if profile=='congestion' else 6.5,elapsed)
+ return blend(INTRO_GAP,NOVICE_GAP if profile=='congestion' else DROWSY_GAP,elapsed)
 
 def truck_formation(relative,elapsed,lane=1):
  return relative+blend(45.,0.,elapsed)+(6. if lane==2 else 0.)
