@@ -24,12 +24,15 @@ def arrival_plan(vehicles,ego_s,ego_speed_kph):
 def traffic_readiness(vehicles,ego_s,elapsed,frame=None):
     active=[v for v in vehicles if not v.get('staged_intro') and not v.get('staged_fast') and
             (frame is None or v.get('recycle_until_frame',-1)<frame)]
-    left=sum(v['role']=='fast' and -35.<v['s']-ego_s<90. for v in active)
+    left_offsets=[v['s']-ego_s for v in active if v['role']=='fast']
+    left=sum(-35.<d<90. for d in left_offsets)
+    left_front=any(-5.<d<35. for d in left_offsets)
+    left_rear=any(-35.<d<=-5. for d in left_offsets)
     counts={};alongside={}
     for lane in (1,2):
         offsets=[v['s']-ego_s for v in active if v['role']=='truck' and v['formation_lane']==lane]
         counts[str(lane)]=sum(-50.<d<80. for d in offsets)
         alongside[str(lane)]=any(-8.<d<28. for d in offsets)
-    ready=elapsed>=CONGESTION_INTRO_SECONDS and left>=2 and all(counts[str(k)]>=3 and alongside[str(k)] for k in (1,2))
-    return dict(ready=ready,left_fast_count=left,right_near_counts=counts,right_alongside=alongside,
+    ready=elapsed>=CONGESTION_INTRO_SECONDS and left>=2 and left_front and left_rear and all(counts[str(k)]>=3 and alongside[str(k)] for k in (1,2))
+    return dict(ready=ready,left_fast_count=left,left_front=left_front,left_rear=left_rear,right_near_counts=counts,right_alongside=alongside,
                 phase='intro' if elapsed<CONGESTION_INTRO_SECONDS else 'blocked' if ready else 'arriving')

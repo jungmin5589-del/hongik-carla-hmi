@@ -1,5 +1,7 @@
 # 앞차 1m·실내 주행음 개발 버전
 
+> 이 문서는 v3까지의 변경·검증 기록입니다. 최신 v4 소스와 미검증 사항은 [왼쪽 교통·2차로 졸음운전 변경](LEFT-FLOW-TWO-LANE-20261202-KO.md)을 확인하세요.
+
 2026-12-02. 브랜치 `codex/close-following-audio-20261202`.
 앱 리비전 `20261202-staged-blockade-cabin-v3`.
 

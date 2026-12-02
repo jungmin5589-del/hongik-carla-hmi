@@ -21,6 +21,7 @@ def driving_lanes(wp):
 
 
 class HighwayRoute:
+    closed=True
     def __init__(self, waypoints):
         self.waypoints = waypoints
         self.points = np.array([[w.transform.location.x, w.transform.location.y,
@@ -32,6 +33,7 @@ class HighwayRoute:
         self.arc = np.r_[0., np.cumsum(self.segment_length)]
         self.length = float(self.arc[-1])
         self.width = float(waypoints[0].lane_width)
+        self.lane_offsets=tuple((i-1)*self.width for i in range(4))
         self._arc_scalar=tuple(float(x) for x in self.arc)
         self._segments=tuple((float(p[0]),float(p[1]),float(d[0]),float(d[1]),float(length),float(at)) for p,d,length,at in zip(self.points,self.delta,self.segment_length,self.arc))
 
@@ -91,6 +93,71 @@ class HighwayRoute:
                 if distance<best:best=distance;best_s=at+u*length
         if previous is not None:best_s=previous+(best_s-previous+self.length/2)%self.length-self.length/2
         return float(best_s),math.sqrt(best)
+
+
+class TwoLaneRoute(HighwayRoute):
+    """A closed Town05 route with two same-direction physical driving lanes.
+
+    Junction connectors can expose one lane per OpenDRIVE road. Validate the
+    actual adjacent lane geometrically there instead of assuming lane counts.
+    """
+    def __init__(self,waypoints):
+        super().__init__(waypoints)
+        self.lane_offsets=(-self.width,0.)
+
+    @classmethod
+    def build(cls,road_map):
+        import carla
+        candidates=[w for w in road_map.generate_waypoints(20.)
+                    if not w.is_junction and len(driving_lanes(w))==2
+                    and driving_lanes(w)[1].lane_id==w.lane_id]
+        candidates.sort(key=lambda w:(w.road_id!=9,w.lane_id!=-2,abs(w.s-80.)))
+        for start in candidates[:24]:
+            current=start;path=[start];seen=set()
+            for _ in range(2400):
+                options=[w for w in current.next(2.) if w.is_junction or
+                         (len(driving_lanes(w))==2 and driving_lanes(w)[1].lane_id==w.lane_id)]
+                if not options:break
+                current=min(options,key=lambda w:abs((w.transform.rotation.yaw-current.transform.rotation.yaw+180)%360-180))
+                if len(path)>300 and current.transform.location.distance(start.transform.location)<2.5:
+                    route=cls(path+[start])
+                    if route.length<600. or route.segment_length.max()>4.5:break
+                    valid=True
+                    for s in np.arange(0.,route.length,2.):
+                        p,yaw=route.sample(s,-route.width)
+                        wp=road_map.get_waypoint(carla.Location(x=float(p[0]),y=float(p[1]),z=float(p[2])),project_to_road=False,lane_type=carla.LaneType.Driving)
+                        if wp is None or abs((math.radians(wp.transform.rotation.yaw)-yaw+math.pi)%(2*math.pi)-math.pi)>.6:
+                            valid=False;break
+                    if valid:return route
+                    break
+                key=(current.road_id,current.lane_id,round(current.s*2.))
+                if key in seen:break
+                seen.add(key);path.append(current)
+        raise RuntimeError('No mapped same-direction two-lane Town05 loop was found.')
+
+    def weave_factor(self,s):
+        # Recenter progressively before an intersection/tight bend. A scripted
+        # offset must not cut an intersection corner or wander onto a sidewalk.
+        factor=1.
+        for ahead in range(-20,42,2):
+            index=min(len(self.waypoints)-1,max(0,bisect_right(self._arc_scalar,(s+ahead)%self.length)-1))
+            _,a=self.sample(s+ahead-3.);_,b=self.sample(s+ahead+3.)
+            sharp=abs((b-a+math.pi)%(2*math.pi)-math.pi)>.18
+            if self.waypoints[index].is_junction or sharp:
+                factor=min(factor,max(0.,min(1.,(abs(ahead)-12.)/25.)))
+        return factor*factor*(3.-2.*factor)
+
+
+def map_for_profile(profile):
+    return 'Town03' if profile in ('yield','carpool') else 'Town05' if profile=='night' else 'Town04'
+
+
+def build_profile_route(road_map,profile):
+    if profile=='night':return TwoLaneRoute.build(road_map)
+    if profile in ('yield','carpool'):
+        from pedestrian_yield import CrossingRoute
+        return CrossingRoute.build(road_map)
+    return HighwayRoute.build(road_map)
 
 
 

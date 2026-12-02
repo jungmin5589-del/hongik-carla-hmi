@@ -46,5 +46,16 @@ class ArrivalTests(unittest.TestCase):
         route=SimpleNamespace(sample=lambda s,offset:([s,offset,0.],0.))
         self.assertTrue(start_alignment(route,[ego,hidden])['ready'])
 
+    def test_distant_cars_ahead_do_not_count_as_a_blocked_left_lane(self):
+        rows=fleet()
+        for p in arrival_plan(rows,100.,50.):p['item'].update(staged_intro=False,s=p['s']+35.)
+        fast=[r for r in rows if r['role']=='fast']
+        for r in fast:r['s']=165.
+        state=traffic_readiness(rows,100.,80.)
+        self.assertGreaterEqual(state['left_fast_count'],2)
+        self.assertFalse(state['ready'])
+        fast[0]['s']=110.;fast[1]['s']=85.
+        self.assertTrue(traffic_readiness(rows,100.,80.)['ready'])
+
 
 if __name__=='__main__':unittest.main()

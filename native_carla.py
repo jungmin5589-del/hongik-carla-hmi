@@ -23,8 +23,9 @@ from io import BytesIO
 
 from action_outcome import ActionOutcome
 from navigation_adapter import NavigationAdapter, navigation_html, static_asset
-from native_carla_route import HighwayRoute, steering, fog_density, curve_speed_limit
-from native_alignment import route_atlas, route_index, start_alignment, steering_geometry, tracking_alignment, ego_lane
+from native_carla_route import HighwayRoute, steering, fog_density, curve_speed_limit, map_for_profile, build_profile_route
+from native_traffic_view import visible_vehicle_snapshot
+from native_alignment import route_atlas, route_index, start_alignment, steering_geometry, tracking_alignment, ego_lane, route_gap
 from scenario2 import Scenario2
 from voice_bank import narration, audio_path
 from pedestrian_yield import CrossingRoute, YieldScenario, YieldActor, OPTIONS as YIELD_OPTIONS, navigation_state as yield_navigation_state
@@ -39,7 +40,7 @@ from research_store import ResearchStore
 from runtime_version import REVISION
 from traffic_intro import ONSET_SECONDS,INTRO_GAP,NOVICE_GAP,DROWSY_GAP,blend,following_gap,truck_formation,lead_targets,intro_seconds,intro_gap,cruise_speed
 from traffic_intro import fast_positions,passing_speed,limited_offset,large_vehicle_positions,large_vehicle_speed,convoy_speed,FAST_FRONT,FAST_REAR,FAST_HEADWAYS
-from passing_traffic import recycle_destination,PassingRelease
+from passing_traffic import recycle_destination,PassingRelease,paced_speed
 from congestion_arrival import arrival_plan,traffic_readiness
 from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step,close_trial_following
 
@@ -170,8 +171,9 @@ class NativeNavigation(NavigationAdapter):
         self.state_cache_lock=threading.Lock();self.state_cache=None;self.state_cached_at=0.;self.state_cache_key=None
 
     def state(self):
-        b=self.bridge;key=(getattr(b.scenario,'session',None),b.state.get('phase'),b.command.get('mode'))
-        with self.state_cache_lock:
+        b=self.bridge
+        with b.lock,self.state_cache_lock:
+            key=(getattr(b.scenario,'session',None),b.state.get('phase'),b.command.get('mode'))
             if self.state_cache is not None and key==self.state_cache_key and time.monotonic()-self.state_cached_at<.1:return self.state_cache
             value=self.uncached_state();self.state_cache=value;self.state_cached_at=time.monotonic();self.state_cache_key=key
             return value
@@ -195,7 +197,7 @@ class NativeNavigation(NavigationAdapter):
         r=self.bridge.route
         if r is None:return dict(map='CARLA',roads=[],destinations=[],buildings=[])
         if self.atlas_cache is None:
-            name='CARLA Town03' if self.bridge.profile in ('yield','carpool') else 'CARLA Town04'
+            name='CARLA '+map_for_profile(self.bridge.profile)
             self.atlas_cache=route_atlas(r,name)
         return self.atlas_cache
 
@@ -230,6 +232,7 @@ class NativeNavigation(NavigationAdapter):
         ego_snapshot=snapshot.find(b.ego.id)
         if ego_snapshot is None:return dict(connected=False,reason='ego snapshot unavailable')
         tr, sc = ego_snapshot.get_transform(), b.scenario.public()
+        snapshot_s,_=b.route.project([tr.location.x,tr.location.y],b.ego_s)
         yaw = math.radians(tr.rotation.yaw)
         def local(x,y,angle=0):
             dx,dy=x-tr.location.x,y-tr.location.y
@@ -237,16 +240,15 @@ class NativeNavigation(NavigationAdapter):
                         right_m=-dx*math.sin(yaw)+dy*math.cos(yaw),up_m=-.4,
                         yaw_deg=(angle-tr.rotation.yaw+180)%360-180)
         lanes=[]
-        for i in range(4):
+        for i,lane_offset in enumerate(b.route.lane_offsets):
             samples=[]
             for d in range(-25,141,4):
-                p,a=b.route.sample(b.ego_s+d,(i-1)*b.route.width)
+                p,a=b.route.sample(snapshot_s+d,lane_offset)
                 samples.append(dict(**local(p[0],p[1],math.degrees(a)),width_m=b.route.width))
             lanes.append(dict(id=i+1,points=samples))
         actors=[]
         for item in b.vehicles[1:]:
-            if item.get('staged_fast') or item.get('staged_intro'):continue
-            actor_snapshot=snapshot.find(item['actor'].id)
+            actor_snapshot=visible_vehicle_snapshot(item,snapshot,tr.location.z)
             if actor_snapshot is None:continue
             at=actor_snapshot.get_transform();p=local(at.location.x,at.location.y,at.rotation.yaw)
             if not -45<p['forward_m']<180 or abs(p['right_m'])>25:continue
@@ -274,15 +276,15 @@ class NativeNavigation(NavigationAdapter):
                    live_detail=f"현재 속도 {b.state['speed_kph']:.0f} km/h · 앞차 간격 약 {sc['gap_m']:.1f} m")
         route_points=b.route.points[::3,:2].tolist()
         remain=max(0,round(300-sc['elapsed_s']))
-        return dict(connected=b.state['phase']=='live',schema=2,map='CARLA Town04',
-                    source='CARLA RGB actors; physical ego and scripted traffic stimulus',frame=b.state['frame'],timestamp=time.time(),
+        return dict(connected=b.state['phase']=='live',schema=2,map='CARLA '+map_for_profile(b.profile),
+                    source='CARLA RGB actors; physical ego and scripted traffic stimulus',frame=snapshot.frame,timestamp=time.time(),
                     ego=dict(id=b.ego.id,role='native_carla_ego',forward_m=0,right_m=0,up_m=-.4,yaw_deg=0,
-                             speed_kmh=b.state['speed_kph'],lane_index=2,lane_count=4,lane_id=-2),
+                             speed_kmh=b.state['speed_kph'],lane_index=2,lane_count=len(b.route.lane_offsets),lane_id=-2),
                     road=dict(id=4,lanes=lanes),lane_width_m=b.route.width,actors=actors,destinations=[],
                     world_pose=dict(x=tr.location.x,y=tr.location.y,yaw=tr.rotation.yaw),
                     route=dict(destination=dict(id='trial_end',name='목적지',point=route_points[-1],
                                                 distance_m=round(b.route.length),detail='경로 안내'),
-                               points=route_points,index=route_index(b.route,b.ego_s),remaining_m=round(remain*30/3.6),
+                               points=route_points,index=route_index(b.route,snapshot_s),remaining_m=round(remain*30/3.6),
                                arrived=sc['completed'] and sc['completion_reason']=='duration_end',off_route=False),
                     session=dict(session_id=sc['session'],stage='running' if sc['elapsed_s']>0 or b.command['mode']=='auto' else 'ready',
                                  scenario={'congestion':1,'night':2,'fog':3}[profile],
@@ -346,7 +348,7 @@ class NativeBridge:
         if client.get_client_version().split('-')[0]!=client.get_server_version().split('-')[0]:
             raise RuntimeError('CARLA Python client and server versions must match; use the lab environment for 0.9.15.')
         world=client.get_world()
-        target='Town03' if profile in ('yield','carpool') else 'Town04'
+        target=map_for_profile(profile)
         if not world.get_map().name.endswith('/'+target):
             world=client.load_world(target)
         settings=world.get_settings()
@@ -356,7 +358,7 @@ class NativeBridge:
             settings.no_rendering_mode=False;world.apply_settings(settings)
         self.client=client;self.world=world
         self.road_map=world.get_map()
-        self.route=CrossingRoute.build(self.road_map) if profile in ('yield','carpool') else HighwayRoute.build(self.road_map)
+        self.route=build_profile_route(self.road_map,profile)
 
     def clear_actors(self):
         # Preserve the existing neutral ramp before destroying the followed ego.
@@ -408,7 +410,7 @@ class NativeBridge:
             self.state.update(phase='preparing',error=None,mode='paused',drive_guard=None,departure_ready=False);self.command['mode']='paused'
             self.ready_since=None
             self.clear_actors()
-            target='Town03' if profile in ('yield','carpool') else 'Town04'
+            target=map_for_profile(profile)
             if self.world is None or not self.world.get_map().name.endswith('/'+target):self.connect(profile)
             self.clear_actors()  # Also recover tagged actors after an app-only restart.
             self.profile=profile;self.ego_s=100.;self.last_lights=None
@@ -475,12 +477,12 @@ class NativeBridge:
                                color=['185,189,193','45,49,55','214,216,219','110,39,35','40,62,91'][i%5])
                     item['flow_index']=i
                 last=min((v for v in self.vehicles if v['role']=='fast'),key=lambda v:v['s'])
-                self.passing_release=PassingRelease(last['actor'].id,front=FAST_FRONT,rear=FAST_REAR,batch=20,headways=FAST_HEADWAYS,slot_clearance=17.)
+                self.passing_release=PassingRelease(last['actor'].id,front=FAST_FRONT,rear=FAST_REAR,batch=0,headways=FAST_HEADWAYS,slot_clearance=17.)
                 # Ordinary traffic alone is visible during the first minute.
                 self.spawn('vehicle.audi.a2',self.ego_s+95.,-self.route.width,'ambient',90.,color='148,153,160')
                 self.spawn('vehicle.tesla.model3',self.ego_s+145.,2*self.route.width,'ambient',90.,color='212,215,220')
             elif profile=='night' and not (setting and setting['practice']):
-                for i,(relative,lane) in enumerate(((105.,-1),(-90.,-1),(60.,2),(125.,2),(-60.,2),(200.,2))):
+                for i,(relative,lane) in enumerate(((105.,-1),(-90.,-1),(185.,-1),(-180.,-1))):
                     item=self.spawn('vehicle.audi.a2' if i%2 else 'vehicle.tesla.model3',self.ego_s+relative,lane*self.route.width,'background',51.+i%3*4.,color=('158,163,171','62,70,81')[i%2])
                     item['passing_flow']=True;item['flow_index']=i
             weather=carla.WeatherParameters(cloudiness=15,precipitation=0,sun_altitude_angle=sun_altitude(profile),
@@ -522,7 +524,7 @@ class NativeBridge:
                 self.fleet_sensors.append(fleet_sensor)
             if self.motion:self.motion.attach(self.world,self.ego,profile)
             self.state.update(phase='live',profile=profile,scene_id='native-'+target.lower(),route_length_m=round(self.route.length),
-                              lane_count=len(self.route.lane_offsets) if profile in ('yield','carpool') else 4,
+                              lane_count=len(self.route.lane_offsets),
                               physical_pedestrians=1 if profile in ('yield','carpool') else 0,error=None,mode='paused',speed_kph=0)
             self.navigation=NativeNavigation(self)
             from launch_native_carla import ensure_native_display
@@ -700,6 +702,7 @@ class NativeBridge:
                     close_parameters=close_trial_following(self.profile,practice)
                     if self.profile in ('congestion','night'):
                         lead['speed'],requested_offset=lead_targets(self.profile,elapsed,practice,elapsed<sc.settle_until)
+                        if self.profile=='night':requested_offset*=self.route.weave_factor(lead['s'])
                         lead['offset']=limited_offset(lead['offset'],requested_offset,dt if driving else 0.)
                         target=lead['speed']
                         if not practice and getattr(getattr(sc,'study',None),'phase','idle')=='idle' and not getattr(getattr(sc,'study',None),'action',None):
@@ -726,7 +729,7 @@ class NativeBridge:
                     passing_positions={v['actor'].id:v['s'] for v in self.vehicles if v.get('passing_flow') and not v.get('staged_fast') and not v.get('staged_intro')}
                     current={}
                     for v in self.vehicles:
-                        if v.get('staged_intro') or snapshot.frame<=v.get('recycle_until_frame',-1):
+                        if v.get('staged_intro') or v.get('staged_fast') or snapshot.frame<=v.get('recycle_until_frame',-1):
                             current[v['actor'].id]=(v.get('entry_speed',0.),v['offset']);continue
                         av=snapshot.find(v['actor'].id);at=av.get_transform();cp,cy=self.route.sample(v['s'])
                         current[v['actor'].id]=(av.get_velocity().length(),(at.location.x-cp[0])*-math.sin(cy)+(at.location.y-cp[1])*math.cos(cy))
@@ -761,7 +764,7 @@ class NativeBridge:
                                         destination=flow.destination(item['s'],ego['s'],others,positions.get(flow.last_id),0.)
                                     elif not large and self.profile=='congestion' and item['actor'].id==release_candidate:
                                         destination=self.passing_release.destination(ego['s']+FAST_FRONT+1.,ego['s'],others,passing_positions.get(self.passing_release.last_id),release_closing)
-                                    elif self.profile!='congestion':destination=recycle_destination(item['s'],ego['s'],passing_count,others,spacing=70.,rear=120.)
+                                    elif self.profile!='congestion':destination=recycle_destination(item['s'],ego['s'],passing_count,others,spacing=100. if self.profile=='night' else 70.,rear=120.)
                                 if destination is not None:
                                     xyz,a=self.route.sample(destination,item['offset'])
                                     pose=carla.Transform(carla.Location(x=float(xyz[0]),y=float(xyz[1]),z=float(xyz[2]+item['rest_z'])),carla.Rotation(yaw=math.degrees(a)))
@@ -795,21 +798,21 @@ class NativeBridge:
                         # Every vehicle, including background traffic, follows a
                         # slower/standing leader rather than driving through it.
                         my_offset=current[actor.id][1]
-                        candidates=[other for other in self.vehicles if other is not item and not other.get('staged_fast') and not other.get('staged_intro') and 0<other['s']-item['s']<110. and abs(current[other['actor'].id][1]-my_offset)<item['extent'].y+other['extent'].y+.25]
+                        candidates=[other for other in self.vehicles if other is not item and not other.get('staged_fast') and not other.get('staged_intro') and 0<route_gap(self.route,other['s'],item['s'])<110. and abs(current[other['actor'].id][1]-my_offset)<item['extent'].y+other['extent'].y+.25]
                         if candidates:
-                            ahead=min(candidates,key=lambda other:other['s'])
-                            bumper_gap=ahead['s']-item['s']-ahead['extent'].x-item['extent'].x
+                            ahead=min(candidates,key=lambda other:route_gap(self.route,other['s'],item['s']))
+                            bumper_gap=route_gap(self.route,ahead['s'],item['s'])-ahead['extent'].x-item['extent'].x
                             front_speed=current[ahead['actor'].id][0]
                             near_lead=j==0 and ahead['role']=='lead' and bool(close_parameters)
                             convoy=item['role']=='truck' and ahead['role']=='truck' and item['formation_lane']==ahead['formation_lane']
                             follow_parameters=close_parameters if near_lead else dict(reaction=.1,minimum_gap=1.25) if convoy else {}
                             target_mps=safe_following_speed(v,front_speed,bumper_gap,sc.desired_gap if j==0 else 2.5 if convoy else 5. if item['role']=='truck' else 6.,target_mps,**follow_parameters)
                             emergency=imminent_contact(v,front_speed,bumper_gap,minimum_gap=.4,horizon=.4) if near_lead else imminent_contact(v,front_speed,bumper_gap)
-                        if item['role']=='truck':
+                        if item['role']=='truck' or (item['role']=='fast' and not (getattr(getattr(sc,'study',None),'action',None) in ('merge','pass') and getattr(getattr(sc,'study',None),'phase','idle') in ('applying','observing'))):
                             rear=[other for other in self.vehicles if other is not item and other['actor'].id in positions and 0<item['s']-other['s']<70.]
                             if rear:
                                 follower=max(rear,key=lambda other:other['s'])
-                                target_mps=convoy_speed(target_mps,current[follower['actor'].id][0],item['s']-follower['s'],elapsed)
+                                target_mps=convoy_speed(target_mps,current[follower['actor'].id][0],item['s']-follower['s'],elapsed) if item['role']=='truck' else paced_speed(target_mps,current[follower['actor'].id][0],item['s']-follower['s'])
                         throttle,brake,item['command_speed']=longitudinal(v,target_mps,item.get('command_speed',v),dt,emergency,driving)
                         if item['role']=='truck' and brake==0.:throttle=min(.9,throttle*1.3)
                         controls.append(carla.command.ApplyVehicleControl(actor.id,carla.VehicleControl(

@@ -30,12 +30,14 @@ def lead_targets(profile,elapsed,practice=False,settled=False):
   speed=30.+4.*math.sin(t*.28)-15.*dip
   lateral=.54*math.sin(t*.49)+.16*math.sin(t*.91)
   return CONGESTION_INTRO_SPEED+ramp*(speed-CONGESTION_INTRO_SPEED),ramp*lateral
- amplitude=blend(.3,.5,elapsed,45.,50.)+blend(0.,.15,elapsed,60.,65.)
+ amplitude=blend(.65,.95,elapsed,40.,55.)
  ramp=blend(0.,1.,elapsed,30.,40.)
  t=max(0.,elapsed-30.);cycle=t%39.
  dip=blend(0.,1.,cycle,12.,17.)-blend(0.,1.,cycle,19.,25.)
- speed=34.+6.*math.sin(t*.23)+3.*math.sin(t*.51)-12.*dip
- return 35.+ramp*(speed-35.),ramp*(1.6+amplitude*(.2 if settled else 1.)*math.sin(t*2*math.pi/10.5))
+ speed=28.+8.*math.sin(t*.23)+3.*math.sin(t*.51)-8.*dip
+ # The ego follows the right lane. Negative offsets cross the boundary into
+ # the left lane of the two-lane road, never toward an invented third lane.
+ return 35.+ramp*(speed-35.),ramp*(-1.35+amplitude*(.2 if settled else 1.)*math.sin(t*2*math.pi/10.5))
 
 # Fixed fleet fills the rear/forward corridor without a 300 m startup hole.
 # Passing windows are spatial and independent of passenger button clicks.

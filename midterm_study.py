@@ -394,6 +394,9 @@ class StudyRequests:
             return max(3.,min(approach_kph,max(0.,ds)*1.5)),lateral
         if a=='lateral':return speed,self.target_offset
         if a in ('merge','pass'):
+            flow=getattr(b,'passing_release',None)
+            if sc.profile=='congestion' and flow and not self.lane_started:
+                flow.request_opening((sc.session,self.started_at))
             from fallen_cargo import left_lane_clear
             clear=left_lane_clear(b) and rear_approach_clear(b)
             if clear:self.safe_stable+=self.last_dt
