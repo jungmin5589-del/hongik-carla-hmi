@@ -47,6 +47,17 @@ class IntroTests(unittest.TestCase):
     sc.tick(1.4,True,30.,1.);self.assertFalse(sc.onset)
     sc.tick(.2,True,30.,1.);self.assertTrue(sc.onset)
    finally:sc.events.close()
+ def test_close_leader_alone_does_not_alert_before_surrounding_traffic_arrives(self):
+  with tempfile.TemporaryDirectory() as d:
+   sc=NativeScenario('congestion',Path(d)/'arrival.jsonl')
+   try:
+    sc.traffic_readiness={'ready':False}
+    sc.tick(80.,True,20.,1.5);self.assertFalse(sc.onset)
+    self.assertEqual(sc.close_following_s,0.)
+    sc.traffic_readiness={'ready':True}
+    sc.tick(1.,True,20.,1.5);self.assertFalse(sc.onset)
+    sc.tick(.6,True,20.,1.5);self.assertTrue(sc.onset)
+   finally:sc.events.close()
  def test_truck_columns_keep_spacing_through_transition(self):
   for t in range(90):
    positions=[truck_formation(x,t) for x in (-13.,2.,17.)]

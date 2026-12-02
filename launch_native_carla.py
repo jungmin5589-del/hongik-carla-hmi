@@ -83,7 +83,7 @@ def main(start_path='/'):
         if 'carlaue4-win64-shipping.exe' in existing.lower():
             raise RuntimeError('A different CARLA world is running. Close it before starting this app.')
         with (logs/'carla.log').open('w') as log:
-            p=subprocess.Popen([str(CARLA/'CarlaUE4.exe'),'-carla-rpc-port=2026','-RenderOffScreen','-nosound'],
+            p=subprocess.Popen([str(CARLA/'CarlaUE4.exe'),'/Game/Carla/Maps/Town04','-carla-rpc-port=2026','-RenderOffScreen','-nosound'],
                                cwd=CARLA,stdout=log,stderr=subprocess.STDOUT,creationflags=NO_WINDOW)
         owned['carla']=p.pid
         OWNED.write_text(json.dumps(owned),encoding='utf-8')

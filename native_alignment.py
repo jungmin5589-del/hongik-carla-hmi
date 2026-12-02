@@ -39,6 +39,7 @@ def start_alignment(route,vehicles,snapshot=None):
     """Check actual settled actors against their assigned path before departure."""
     rows=[]
     for item in vehicles:
+        if item.get('staged_intro'):continue
         state=snapshot.find(item['actor'].id) if snapshot else item['actor']
         tr=state.get_transform();point,yaw=route.sample(item['s'],item['offset'])
         distance=math.hypot(tr.location.x-point[0],tr.location.y-point[1])

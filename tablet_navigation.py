@@ -93,7 +93,7 @@ def serve(h, gateway, head=False):
     vendor=bool(re.fullmatch(r'/vendor/[A-Za-z0-9_.-]+\.(?:js|woff2)',path))
     icon=bool(re.fullmatch(r'/ui-assets/[A-Za-z0-9_-]+\.svg',path))
     audio=bool(SOUNDS.fullmatch(path)) or path in {'/api/footsteps/bank.wav',
-        '/api/mechanical-audio/scrape.wav','/api/recorded-cabin/bank.wav','/api/cabin-audio/bank.wav'}
+        '/api/mechanical-audio/scrape.wav','/api/recorded-cabin/bank.wav','/api/cabin-audio/bank.wav','/api/cabin-audio/drive.mp3'}
     media=bool(MEDIA.fullmatch(path))
     stt_job=bool(re.fullmatch(r'/api/stt/jobs/[a-f0-9]{32}',path))
     known=path in STATIC|JSON_GET|{'/','/navigation','/tablet-boot.js','/frame.jpg','/api/reply'} or vendor or icon or audio or media or stt_job

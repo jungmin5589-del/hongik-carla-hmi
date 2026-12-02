@@ -463,7 +463,7 @@ def rear_approach_clear(b):
     """A distant fast vehicle can still close before a lane change finishes."""
     ego_speed=b.ego.get_velocity().length()
     for item in b.vehicles[1:]:
-        if item.get('staged_fast'):continue
+        if item.get('staged_fast') or item.get('staged_intro'):continue
         actor=item['actor'];loc=actor.get_location()
         s=actor_route_distance(b.route,[loc.x,loc.y],b.ego_s,item.get('s'))
         centre,yaw=b.route.sample(s)
