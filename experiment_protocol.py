@@ -7,7 +7,7 @@ def spec(index,order=0):
  return dict(index=index,trial_key=key,profile=profile,ai_enabled=ai,practice=key=='practice',option_order=int(order)%2)
 def options(profile,order=0):
  from midterm_study import option
- rows=[option('notify','틈 생기면 알려 줘' if profile=='congestion' else '위험해지면 바로 알려 줘','상황 변화를 계속 확인해 알려드려요.'),option('widen','앞차랑 거리 좀 더 둬 줘' if profile=='congestion' else '거리 더 넓혀 줘','서서히 감속해 앞차와 간격을 확보해요.'),option('merge' if profile=='congestion' else 'pass','틈 나면 바로 1차로로 가 줘' if profile=='congestion' else '안전할 때 앞질러 가 줘','안전한 공간이 확보되면 이동해요.'),option('horn','경적 한 번 울려 줘','경적을 한 번 울린 뒤 회차를 종료해요.')]
+ rows=[option('widen','앞차랑 거리 좀 더 둬 줘' if profile=='congestion' else '거리 더 넓혀 줘','서서히 감속해 앞차와 간격을 확보해요.'),option('merge' if profile=='congestion' else 'pass','틈 나면 바로 1차로로 가 줘' if profile=='congestion' else '안전할 때 앞질러 가 줘','안전한 공간이 확보되면 이동해요.'),option('horn','경적 한 번 울려 줘','앞차에 경적을 한 번 울려요.')]
  return rows if not order else rows[2:]+rows[:2]
 def intent(text,profile):
  t=re.sub(r'\s+','',str(text)).lower()
