@@ -57,7 +57,7 @@ class ProtocolTests(unittest.TestCase):
   self.req('경적 울려 줘',True);self.sc.elapsed+=30;p.tick(.1,True)
   self.assertFalse(p.watch);self.assertEqual(self.sc.study.action,'horn');self.assertEqual(self.sc.study.phase,'applying')
  def test_options_match_engine_and_keep_maintain(self):
-  self.assertEqual({x['action'] for x in self.nav.options()},{'study_notify','study_widen','study_pass','study_horn','study_maintain'})
+  self.assertEqual({x['action'] for x in self.nav.options()},{'study_widen','study_pass','study_horn','study_maintain'})
   self.assertNotEqual(options('night',0)[0],options('night',1)[0])
  def test_negative_or_unsupported_requests_do_not_move_vehicle(self):
   for text in ('경적 울리지 말고 기다려','앞차와 거리 좁혀 줘','다른 출구로 가 줘'):

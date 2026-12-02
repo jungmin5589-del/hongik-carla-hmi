@@ -12,9 +12,9 @@ class SurveyTests(unittest.TestCase):
   self.store.attach(self.sc,'night','AI_ON');self.store.start('trial1');self.sc.elapsed=35;self.sc.completed=True;self.sc.log('trial_completed',reason='action_outcome')
   self.b=NS(scenario=self.sc,research=self.store,experiment_spec={'ai_enabled':True,'practice':False},condition='B',profile='night')
  def tearDown(self):self.store.close();self.tmp.cleanup()
- def answers(self):return dict(anxiety=3,frustration=4,control=5,understanding=6,notice='yes',fit='na',situation='=not a formula')
+ def answers(self):return dict(anxiety=3,frustration=4,intervene_urge=2,control=5,understanding=6,notice='yes',fit='na',choice_reason='=not a formula')
  def test_draft_and_submission_are_joined_to_the_trial(self):
-  save(self.store,'trial1',{'situation':'draft'},True);self.assertTrue(pending(self.b))
+  save(self.store,'trial1',{'choice_reason':'draft'},True);self.assertTrue(pending(self.b))
   r=save(self.store,'trial1',self.answers(),True,True);self.assertIsNotNone(r['submitted_utc']);self.assertFalse(pending(self.b))
   r2=save(self.store,'trial1',dict(self.answers(),anxiety=7),True,True);self.assertEqual(r2['answers']['anxiety'],3)
   self.assertIn("'=not a formula",self.store.export_csv('surveys').decode('utf-8-sig'));self.assertEqual(self.store.list()['trials'][0]['survey_submitted_utc'],r['submitted_utc'])
@@ -22,7 +22,7 @@ class SurveyTests(unittest.TestCase):
   for values in ({},dict(self.answers(),anxiety=8),dict(self.answers(),control=True),dict(self.answers(),unknown='x')):
    with self.assertRaises(ValueError):save(self.store,'trial1',values,True,True)
  def test_off_omits_ai_questions(self):
-  a={k:v for k,v in self.answers().items() if k not in ('notice','fit')};self.assertEqual(validate(a,False,True)['control'],5)
+  a={k:v for k,v in self.answers().items() if k in ('anxiety','frustration','intervene_urge')};self.assertEqual(validate(a,False,True)['intervene_urge'],2)
   with self.assertRaises(ValueError):validate(self.answers(),False,True)
  def test_incomplete_or_stale_trial_rejected(self):
   with self.assertRaises(ValueError):current(self.b,{'session_id':'old','answers':self.answers(),'submit':True})

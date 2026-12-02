@@ -1,11 +1,28 @@
 """Versioned post-drive questionnaire, joined to the private trial/event database."""
 import json
-VERSION='post-drive-v1'
-CORE=[('situation','어떤 상황이라고 이해했나요?','text'),('emotion','주행 중 어떤 감정이 들었나요?','text'),('wanted_request','차량에 어떤 대응을 요청하고 싶었나요?','text'),('anxiety','얼마나 불안했나요?','seven'),('frustration','얼마나 답답했나요?','seven'),('control','상황을 조절할 수 있다고 느꼈나요?','seven'),('understanding','차량의 행동을 이해할 수 있었나요?','seven')]
-ON=[('notice','AI 알림을 알아챘나요?','notice'),('choice_reason','그 대응을 선택하거나 선택하지 않은 이유는 무엇인가요?','text'),('input_reason','그 입력 방법을 사용한 이유는 무엇인가요?','text'),('expected_result','예상한 결과와 실제 결과는 어떻게 달랐나요?','text'),('fit','요청과 차량의 대응이 잘 맞았나요?','five')]
+VERSION='post-drive-v2'
+# 2026-12-02 interview plan. Text items are asked aloud and typed by the researcher;
+# the passenger screen pages through the scale items only.
+OFF=[('what_happened','무슨 일이 있었나요?','text'),('anxiety','얼마나 불안했나요?','seven'),('frustration','얼마나 답답했나요?','seven'),
+ ('wanted_moment','차에게 무언가 하고 싶었던 순간이 있었나요? 있었다면 언제였나요?','text'),('intervene_urge','차의 주행에 얼마나 끼어들고 싶었나요?','seven'),
+ ('would_say','할 수 있었다면 차에게 뭐라고 했을 것 같나요? (참가자 말 그대로 적기)','text')]
+ON=[('notice','AI 알림을 봤나요?','notice'),('notice_when','알림을 언제 봤나요?','text'),('no_press_reason','알림을 누르지 않았다면 이유는 무엇인가요?','text'),
+ ('explain_only_reason','설명만 보고 더 하지 않았다면 이유는 무엇인가요?','text'),('choice_reason','개입했다면 왜 그 대응을 골랐나요?','text'),
+ ('fit','고른 대응이 원래 하고 싶던 것과 얼마나 비슷했나요?','five',('전혀 비슷하지 않음','매우 비슷함')),('expected_result','누르기 전에 어떤 결과를 예상했나요?','text'),
+ ('input_reason','직접 말했다면 왜 말했나요? 버튼만 썼다면 왜 말하기를 쓰지 않았나요?','text'),
+ ('anxiety','얼마나 불안했나요?','seven'),('frustration','얼마나 답답했나요?','seven'),('intervene_urge','차의 주행에 얼마나 끼어들고 싶었나요?','seven'),
+ ('control','상황을 내가 통제할 수 있다고 느꼈나요?','seven'),('understanding','상황을 얼마나 이해할 수 있었나요?','seven'),
+ ('compare_off','AI가 없던 주행과 비교하면 어땠나요?','text')]
 
+# v1 answers stay exportable after the questionnaire change.
+LEGACY_KEYS=['situation','emotion','wanted_request']
 def schema(ai=True):
- return dict(version=VERSION,questions=[dict(id=k,label=l,kind=t,required=t!='text') for k,l,t in CORE+(ON if ai else [])])
+ rows=[]
+ for k,l,t,*ends in (ON if ai else OFF):
+  q=dict(id=k,label=l,kind=t,required=t!='text')
+  if ends:q['ends']=list(ends[0])
+  rows.append(q)
+ return dict(version=VERSION,questions=rows)
 
 def init(store):
  with store.db() as db:db.execute('''CREATE TABLE IF NOT EXISTS surveys(trial_id TEXT PRIMARY KEY,schema_version TEXT NOT NULL,answers TEXT NOT NULL,saved_utc TEXT NOT NULL,submitted_utc TEXT,FOREIGN KEY(trial_id) REFERENCES trials(id))''')
@@ -75,7 +92,7 @@ def pending(bridge):
 def export_csv(store,date=None):
  import csv,io
  from research_store import safe_csv,experiment_date
- keys=[k for k,_,_ in CORE+ON]
+ keys=list(dict.fromkeys([q[0] for q in OFF+ON]+LEGACY_KEYS))
  with store.lock,store.db() as db:
   rows=db.execute('SELECT s.*,t.profile,t.condition,t.language,t.started_utc,t.created_utc,p.name FROM surveys s JOIN trials t ON t.id=s.trial_id JOIN participants p ON p.id=t.participant_id ORDER BY s.saved_utc').fetchall()
  out=io.StringIO(newline='');w=csv.writer(out);w.writerow(['experiment_date','participant','trial_id','scenario','condition','language','schema_version','saved_utc','submitted_utc',*keys])
