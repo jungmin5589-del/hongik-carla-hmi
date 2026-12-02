@@ -1,5 +1,7 @@
 **현재 브랜치는 앞차 1m·실내 주행음 개발 버전입니다. 실제 CARLA 주행 검증 전이며 연구실 공유 버전과 분리돼 있습니다.** [변경과 검증 범위](docs/CLOSE-FOLLOWING-AUDIO-20261202-KO.md). 기존 연구실 적용 코드는 `codex/portable-motion-20261111`을 사용합니다.
 
+[현재 내비·연구실 세팅의 팀원 공유 안내](https://github.com/jungmin5589-del/hongik-carla-hmi/blob/codex/portable-motion-20261111/docs/TEAM-SHARE-20261202-KO.md). 이 개발 버전의 S1은 첫 60초 90km/h 목표 주행 후 초보운전 상황으로 전환합니다. 커브 감속·실제 물리 제어가 우선하며 실차 속도와 같은 의미가 아닙니다.
+
 [12/3 연구실 Pull·실행 안내](docs/LAB-RUN-20261203-KO.md): 최신 실행 코드는 `codex/portable-motion-20261111` 공유 브랜치에 있습니다. 기존 완전 실행 폴더에서 Pull·사전 검사 후 `64_START_EXPERIMENT.bat`로 UX 실험을 준비합니다. 64번은 모션 OFF이며 현장 6축 보정본은 별도 보존·병합해야 합니다. AI 대응별 실제 녹화는 SSD에 보관하고 Git에는 영상 대신 도구와 설명을 둡니다.
 
 [11/26 팀원 UI 적용 · 연구실 6축 수정 보존](docs/PASSENGER-UI-1126-LAB-KO.md): 최신 UI는 UI 전용 업데이트로 적용합니다. PDF의 연구실 주행·Rust 보정본은 별도 확보가 필요하며, 11/22 전체 ZIP으로 덮어쓰지 않습니다.

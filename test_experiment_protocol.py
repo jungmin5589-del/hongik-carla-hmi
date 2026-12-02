@@ -64,7 +64,8 @@ class ProtocolTests(unittest.TestCase):
    self.assertIsNone(intent(text,'night'))
  def test_same_smooth_physics_for_on_and_off(self):
   self.assertEqual(traffic_targets('night',5),(35.,0.));self.assertEqual(traffic_targets('night',55,True),(30.,0.))
-  self.assertGreater(traffic_targets('congestion',10)[0],traffic_targets('congestion',55)[0])
+  self.assertEqual(traffic_targets('congestion',55),(90.,0.))
+  self.assertGreater(traffic_targets('congestion',10)[0],traffic_targets('congestion',85)[0])
   for t in (10,15,25,30,40,45):self.assertLess(abs(traffic_targets('night',t+.001)[1]-traffic_targets('night',t-.001)[1]),.01)
  def test_disconnected_state_is_safe(self):self.assertEqual(self.sc.study.protocol.enrich({'connected':False}),{'connected':False})
 

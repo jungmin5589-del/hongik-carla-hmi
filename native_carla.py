@@ -37,7 +37,7 @@ from fallen_cargo import CargoScenario, CargoActor, OPTIONS as CARGO_OPTIONS, na
 from lab_settings import sun_altitude
 from research_store import ResearchStore
 from runtime_version import REVISION
-from traffic_intro import ONSET_SECONDS,INTRO_GAP,NOVICE_GAP,DROWSY_GAP,blend,following_gap,truck_formation,lead_targets
+from traffic_intro import ONSET_SECONDS,INTRO_GAP,NOVICE_GAP,DROWSY_GAP,blend,following_gap,truck_formation,lead_targets,intro_seconds,intro_gap,cruise_speed
 from traffic_intro import fast_positions,passing_speed,limited_offset,large_vehicle_positions,large_vehicle_speed,convoy_speed,FAST_FRONT,FAST_REAR,FAST_HEADWAYS
 from passing_traffic import recycle_destination,PassingRelease
 from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step,close_trial_following
@@ -56,7 +56,7 @@ class NativeScenario(Scenario2):
         if profile == 'congestion':self.FAST_SPEED=25.
         self.BASE_GAP = 8. if profile == 'fog' else DROWSY_GAP if profile == 'night' else NOVICE_GAP if profile == 'congestion' else 9.
         self.WIDE_GAP = 36. if profile == 'fog' else 28.
-        self.ONSET_SECONDS = ONSET_SECONDS if profile in ('congestion','night') else 10.
+        self.ONSET_SECONDS = intro_seconds(profile) if profile in ('congestion','night') else 10.
         self.lock = threading.RLock()
         self.events = open_events(event_path)
         self.enabled = True
@@ -65,7 +65,7 @@ class NativeScenario(Scenario2):
     def reset(self, enabled=None):
         super().reset(enabled)
         self.gap = self.BASE_GAP
-        if self.profile in ('congestion','night'):self.gap=self.desired_gap=INTRO_GAP
+        if self.profile in ('congestion','night'):self.gap=self.desired_gap=intro_gap(self.profile)
         self.highbeam_at = None
         self.highbeam_on = False
         self.actual_elapsed = 0.
@@ -667,7 +667,7 @@ class NativeBridge:
                         if not practice and getattr(getattr(sc,'study',None),'phase','idle')=='idle' and not getattr(getattr(sc,'study',None),'action',None):
                             sc.desired_gap=following_gap(self.profile,elapsed)
                     lead_speed=snapshot.find(lead['actor'].id).get_velocity().length()*3.6
-                    ego['speed']=safe_following_speed(speed/3.6,lead_speed/3.6,gap,sc.desired_gap,35./3.6,**close_parameters)*3.6
+                    ego['speed']=safe_following_speed(speed/3.6,lead_speed/3.6,gap,sc.desired_gap,cruise_speed(self.profile,practice)/3.6,**close_parameters)*3.6
                     if sc.outcome.phase in ('stopping','complete') or elapsed>=300:ego['speed']=0.
                     ego['offset']=0.
                     if getattr(sc,'study',None):ego['speed'],ego['offset']=sc.study.targets(ego['speed'],ego['offset'])
@@ -697,7 +697,7 @@ class NativeBridge:
                     truck_candidates={lane:self.truck_releases[lane].candidate(positions,ego['s']) for lane,positions in truck_positions.items()}
                     # A dense column anticipates its leading vehicles' bends
                     # together, rather than propagating a late braking wave.
-                    truck_curve_caps={lane:min(curve_speed_limit(self.route,s,lane*self.route.width,52.) for s in positions.values()) for lane,positions in truck_positions.items()}
+                    truck_curve_caps={lane:min(curve_speed_limit(self.route,s,lane*self.route.width,blend(92.,52.,elapsed,60.,75.)) for s in positions.values()) for lane,positions in truck_positions.items()}
                     for j,item in enumerate(self.vehicles):
                         if item.get('passing_flow') or item['role']=='truck':
                             if snapshot.frame<=item.get('recycle_until_frame',-1):continue
@@ -711,7 +711,7 @@ class NativeBridge:
                             if driving:
                                 others=[s for actor,s in positions.items() if actor!=item['actor'].id]
                                 destination=None
-                                if elapsed>=ONSET_SECONDS or (not large and self.profile=='congestion'):
+                                if elapsed>=sc.ONSET_SECONDS or (not large and self.profile=='congestion'):
                                     if large and item['actor'].id==truck_candidates[lane]:
                                         flow=self.truck_releases[lane]
                                         destination=flow.destination(item['s'],ego['s'],others,positions.get(flow.last_id),0.)
