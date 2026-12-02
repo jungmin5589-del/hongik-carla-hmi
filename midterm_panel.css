@@ -227,7 +227,7 @@ body.passenger-mode #research-notice{background:#fff}
 #request-preview svg{width:100%!important;height:120px!important}
 
 /* Docked layout (2026-11-25 sketch): header time and arrival, drive view left, option pane right, no pop-ups, no scrolling */
-body.passenger-mode.docked{--ui-scale:.85;--text-scale:1.15;--fu:calc(var(--u)*var(--text-scale));--u:calc(min(calc(100vw / 1920),calc(100vh / 1080)) * var(--ui-scale));--hdr:calc(64*var(--u));--ftr:calc(96*var(--u));--paneL:calc(40% + calc(48*var(--u)));--paneT:calc(188*var(--u));--paneB:calc(128*var(--u));overflow:hidden}
+body.passenger-mode.docked{--ui-scale:.92;--text-scale:1.15;--fu:calc(var(--u)*var(--text-scale));--u:calc(min(calc(100vw / 1920),calc(100vh / 1080)) * var(--ui-scale));--hdr:calc(64*var(--u));--ftr:calc(96*var(--u));--paneL:calc(40% + calc(48*var(--u)));--paneT:calc(188*var(--u));--paneB:calc(128*var(--u));overflow:hidden}
 body.passenger-mode.docked header{height:var(--hdr);padding:0 calc(28*var(--u));background:#f5f6f8}
 body.passenger-mode.docked header .status-left,body.passenger-mode.docked header .top-right{display:none!important}
 #hdr-now,#hdr-eta{display:none}
@@ -619,3 +619,23 @@ body.passenger-mode.docked #post-drive-survey button:active{transform:scale(.98)
 /* the vehicle's own acknowledgement wait comes right after the 3-2-1, so the docked pane shows only the request and its cancel button */
 body.passenger-mode.docked #research-countdown #countdown-ring,body.passenger-mode.docked #research-countdown>p:not(#research-request-name){display:none!important}
 body.passenger-mode.docked #research-countdown #research-request-name{margin:0 0 calc(16*var(--u));color:#1d1d1f;font-size:calc(22*var(--fu));font-weight:700}
+/* 1202: pull-over confirmation */
+#stop-confirm{width:min(560px,90vw);padding:32px;border:0;border-radius:24px;background:#fff;color:#1d1d1f;font-family:Pretendard,Arial,sans-serif;box-shadow:0 24px 80px rgba(0,0,0,.18)}
+#stop-confirm::backdrop{background:rgba(29,29,31,.28);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#stop-confirm h2{margin:0 0 10px;font-size:28px;font-weight:800;letter-spacing:-.02em}
+#stop-confirm p{margin:0 0 28px;color:#6e6e73;font-size:19px;line-height:1.5}
+#stop-confirm .stop-actions{display:flex;gap:12px}
+#stop-confirm button{flex:1;min-height:72px;border:0;border-radius:16px;font:700 20px Pretendard,Arial,sans-serif;cursor:pointer}
+#stop-cancel{background:#f5f5f7;color:#1d1d1f}
+#stop-ok{background:#ff3b30;color:#fff}
+#stop-confirm button:active{transform:scale(.98)}
+body.passenger-mode.docked #stop-confirm{width:calc(640*var(--u));padding:calc(44*var(--u)) calc(44*var(--u)) calc(40*var(--u));border-radius:calc(28*var(--u))}
+body.passenger-mode.docked #stop-confirm h2{margin-bottom:calc(12*var(--u));font-size:calc(32*var(--fu))}
+body.passenger-mode.docked #stop-confirm p{margin-bottom:calc(36*var(--u));font-size:calc(22*var(--fu))}
+body.passenger-mode.docked #stop-confirm .stop-actions{gap:calc(14*var(--u))}
+body.passenger-mode.docked #stop-confirm button{min-height:calc(84*var(--u));border-radius:calc(18*var(--u));font-size:calc(22*var(--fu))}
+#stop-confirm[open]{animation:stop-rise .45s cubic-bezier(.65,0,.35,1) both}
+#stop-confirm[open]::backdrop{animation:stop-fade .3s ease both}
+@keyframes stop-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+@keyframes stop-fade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){#stop-confirm[open],#stop-confirm[open]::backdrop{animation:none}}

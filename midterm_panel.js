@@ -592,7 +592,14 @@ foot?.prepend(help);foot?.append(music,stop);
 const open=()=>{const l=$('research-launch');if(l&&$('research-dialog')?.hidden)l.click()};
 $('sc-open').onclick=open;$('pane-open').onclick=open;
 help.onclick=()=>$('research-fixed-help')?.click();
-stop.onclick=()=>$('research-fixed-stop')?.click();
+// Pull-over request asks once before it runs (one tap was too easy to trigger by accident).
+const stopAsk=document.createElement('dialog');stopAsk.id='stop-confirm';stopAsk.setAttribute('aria-labelledby','stop-confirm-title');
+stopAsk.innerHTML='<h2 id="stop-confirm-title">길가에 정차할까요?</h2><p>정차할 공간을 확인한 뒤 서서히 멈춰요.</p><div class="stop-actions"><button type="button" id="stop-cancel">취소</button><button type="button" id="stop-ok">정차하기</button></div>';
+document.body.append(stopAsk);
+stop.onclick=()=>{if(stop.disabled||stopAsk.open)return;stopAsk.showModal();$('stop-cancel').focus()};
+$('stop-cancel').onclick=()=>stopAsk.close();
+$('stop-ok').onclick=()=>{stopAsk.close();$('research-fixed-stop')?.click()};
+stopAsk.addEventListener('click',e=>{if(e.target===stopAsk)stopAsk.close()});
 // Now Playing widget above the footer music button (Apple home screen widget style)
 const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IC={prev:svg('<path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/>'),next:svg('<path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/>'),play:svg('<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>'),pause:svg('<rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/>'),note:svg('<path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>'),low:svg('<path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" fill="currentColor"/>'),high:svg('<path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" fill="currentColor"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),close:svg('<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')};
