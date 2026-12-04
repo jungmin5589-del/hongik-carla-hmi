@@ -12,7 +12,7 @@ from native_carla import handler
 class NativeCabinRoutes(unittest.TestCase):
     def test_catalog_range_and_head_reach_the_recording_provider(self):
         calls=[]
-        def stream(request,head=False):
+        def stream(request,head=False,highway=False):
             calls.append((request.headers.get('Range'),head))
             request.send_response(206)
             request.send_header('Content-Type','audio/mpeg')

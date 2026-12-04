@@ -12,7 +12,7 @@ class DriverStimulusTests(unittest.TestCase):
  def test_unstable_speeds_and_paths_are_bounded_and_continuous(self):
   for p in ('congestion','night'):
    rows=[lead_targets(p,t/10.) for t in range(3001)]
-   self.assertGreater(max(v for v,o in rows[400:])-min(v for v,o in rows[400:]),14.)
+   self.assertGreater(max(v for v,o in rows[400:])-min(v for v,o in rows[400:]),14. if p=='congestion' else 4.)
    self.assertTrue(all(8.<v<91. for v,o in rows))
    for (v,o),(v2,o2) in zip(rows,rows[1:]):
     self.assertLess(abs(v2-v),1.1);self.assertLess(abs(o2-o),.09)

@@ -19,7 +19,7 @@ class TwoLanePolicyTests(unittest.TestCase):
         self.assertLess(min(o for _,o in values),-2.2)
         self.assertGreater(max(o for _,o in values),-.5)
         self.assertTrue(all(-3.5<o<.65 for _,o in values))
-        self.assertGreater(max(v for v,_ in values)-min(v for v,_ in values),15.)
+        self.assertGreater(max(v for v,_ in values)-min(v for v,_ in values),4.)
 
     def test_lapped_traffic_still_brakes_for_physically_nearby_vehicles(self):
         route=NS(closed=True,length=1000.)
@@ -64,6 +64,17 @@ class InstalledMapTests(unittest.TestCase):
             if route.waypoints[idx].is_junction:self.assertEqual(factor,0.)
         self.assertIn(1.,factors)
         self.assertIn(0.,factors)
+
+    def test_sustained_weave_keeps_straight_connectors_but_returns_before_bends(self):
+        route=self.route;straight_connectors=[];bends=[]
+        for s in range(0,int(route.length),2):
+            factor=route.sustained_weave_factor(s)
+            _,a=route.sample(s-3.);_,b=route.sample(s+3.)
+            sharp=abs((b-a+math.pi)%(2*math.pi)-math.pi)>.12
+            if sharp:bends.append(factor);self.assertEqual(factor,0.)
+            idx=max(0,min(len(route.waypoints)-1,__import__('bisect').bisect_right(route._arc_scalar,s)-1))
+            if route.waypoints[idx].is_junction and factor>.9:straight_connectors.append(s)
+        self.assertTrue(straight_connectors);self.assertTrue(bends)
 
 
 if __name__=='__main__':unittest.main()

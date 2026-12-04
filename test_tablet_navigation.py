@@ -24,6 +24,14 @@ class Response:
 
 
 class TabletTests(unittest.TestCase):
+    def test_ux_batches_require_full_pairing_and_forward_to_the_verified_backend(self):
+        body={'session_id':'s1','events':[{'event_id':'ux-12345678','kind':'interaction','control':'play'}]}
+        with patch('tablet_navigation.backend',return_value=Response()) as forward:
+            self.assertEqual(self.client.post(self.url+'/api/ux-events',json=body).status_code,401)
+            forward.assert_not_called();self.grant()
+            self.assertEqual(self.client.post(self.url+'/api/ux-events',json=body).status_code,200)
+            forward.assert_called_once_with('/api/ux-events',body=body)
+
     def test_recorded_cabin_mp3_keeps_pairing_and_byte_ranges(self):
         import io
         class AudioResponse(Response):

@@ -5,15 +5,15 @@ from traffic_intro import limited_offset
 
 
 class LapseTests(unittest.TestCase):
-    def test_intro_lapse_hold_correction_and_quiet_interval(self):
+    def test_sustained_crossing_and_large_late_correction_not_slow_crawl(self):
         self.assertEqual(drowsy_targets(29.9),(35.,0.))
-        self.assertLess(drowsy_targets(36.)[1],-2.2)
-        self.assertAlmostEqual(drowsy_targets(37.)[1],drowsy_targets(36.)[1])
-        self.assertGreater(drowsy_targets(44.1)[1],0.)
-        self.assertEqual(drowsy_targets(46.)[1],0.)
-        self.assertEqual(drowsy_targets(52.)[1],0.)
-        self.assertGreater(drowsy_targets(52.)[0]-drowsy_targets(38.8)[0],14.)
+        # Full thirteen-second holding phase stays well over the left boundary.
+        for i in range(130):self.assertLess(drowsy_targets(36.+i*.1)[1],-2.2)
+        self.assertGreater(drowsy_targets(55.)[1],.3)
+        self.assertLess(drowsy_targets(61.)[1],-2.2)
+        self.assertEqual(drowsy_targets(71.)[1],0.)
         self.assertGreater(len(set(PERIODS)),2)
+        self.assertTrue(all(30.<drowsy_targets(t/10)[0]<40. for t in range(300,3000)))
 
     def test_motion_is_continuous_and_physical_correction_is_rate_limited(self):
         rows=[drowsy_targets(i*.02) for i in range(15001)]
@@ -21,7 +21,7 @@ class LapseTests(unittest.TestCase):
             self.assertLess(abs(a-c),.12);self.assertLess(abs(b-d),.025)
         self.assertAlmostEqual(limited_offset(-2.,0.,.1,rate=.85),-1.915)
         self.assertEqual(limited_offset(-2.,0.,0.,rate=.85),-2.)
-        self.assertTrue(all(10.<v<36. and -2.5<=o<=.6 for v,o in rows))
+        self.assertTrue(all(30.<v<40. and -2.9<=o<=.6 for v,o in rows))
 
     def test_horn_settles_the_lead_without_teleporting(self):
         self.assertEqual(drowsy_targets(36.,settled=True)[1],0.)

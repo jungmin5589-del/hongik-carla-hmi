@@ -87,10 +87,10 @@
    const talking=['research-sohee-audio','city-exterior-audio'].some(key=>{const a=document.getElementById(key);return a&&!a.paused&&!a.ended});
    player.update(n.speed_kph||0,latest.actors,talking,volume);
    if(player.failed){status('주행 녹음을 재생할 수 없어요','unavailable');return}
-   status(talking?'설명 중 · 소리를 낮췄습니다':recorded?((n.speed_kph||0)<.4?'정차 중 · 주행음 줄임':'실내 주행 녹음 · 속도 연동'):'기본 합성 주행음 · 실내 녹음 파일 없음','playing');
+   status(talking?'설명 중 · 소리를 낮췄습니다':recorded?((n.speed_kph||0)<.4?'정차 중 · 주행음 줄임':'실제 실내 주행음 · 속도·가감속 연동'):'기본 합성 주행음 · 실내 녹음 파일 없음','playing');
   }
   function unlock(){if(!enabled)return;const C=window.AudioContext||window.webkitAudioContext;if(!ctx&&C)ctx=new C();if(document.visibilityState==='visible')try{localStorage.setItem('hongik-driving-sound-owner',JSON.stringify({id,until:Date.now()+1400}))}catch{}ctx?.resume().then(update).catch(()=>{})}
-  root.HongikDrivingAudio={getState:()=>({enabled,volume,context:ctx?.state||'locked',playing:Boolean(player),source:player?(kind?'recorded-cabin':'procedural-native'):null,loading,recordingAvailable:Boolean(recording)})};
+  root.HongikDrivingAudio={getState:()=>({enabled,volume,context:ctx?.state||'locked',playing:Boolean(player),source:player?(kind?'recorded-cabin':'procedural-native'):null,loading,recordingAvailable:Boolean(recording),highwayBlend:player?.blend||0,load:player?.acceleration||0})};
   document.addEventListener('pointerdown',unlock);document.addEventListener('keydown',unlock);
   const sheet=document.getElementById('settings-sheet');
   if(sheet){

@@ -23,16 +23,30 @@ def verified():
     return path,record
 
 
+@lru_cache(maxsize=1)
+def verified_highway():
+    path=CACHE/'bigsoundbank-3098.mp3'
+    record=json.loads((CACHE/'highway-manifest.json').read_text(encoding='utf-8'))
+    if record.get('filename')!=path.name or record.get('license')!='CC0-1.0':raise ValueError('Invalid highway provenance')
+    if not 1000<path.stat().st_size<16*1024*1024:raise ValueError('Invalid highway size')
+    if hashlib.sha256(path.read_bytes()).hexdigest()!='d78c5af0284e5626610c01a2091c389fb295b2d192fa91b6d55b26ea1668d6f7':raise ValueError('Highway checksum mismatch')
+    return path,record
+
+
 def catalog():
     try:
         _,r=verified()
+        high=None
+        try:
+            _,h=verified_highway();high=dict(url='/api/cabin-audio/highway.mp3',title=h['title'],source_url=h['source_url'],license=h['license'])
+        except (OSError,ValueError,KeyError):pass
         return dict(available=True,url='/api/cabin-audio/drive.mp3',title=r['title'],author=r['author'],
-                    license=r['license'],source_url=r['source_url'],recorded_elsewhere=True)
+                    license=r['license'],source_url=r['source_url'],recorded_elsewhere=True,highway=high)
     except (OSError,ValueError,KeyError):return dict(available=False,reason='실제 주행 녹음 파일을 준비해 주세요.')
 
 
-def stream(handler,head=False):
-    try:path,_=verified()
+def stream(handler,head=False,highway=False):
+    try:path,_=verified_highway() if highway else verified()
     except (OSError,ValueError,KeyError):handler.send_error(503,'Cabin recording not prepared');return
     size=path.stat().st_size;start,end=0,size-1;partial=False
     header=handler.headers.get('Range')

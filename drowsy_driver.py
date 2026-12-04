@@ -1,8 +1,8 @@
 """Scripted lapses and delayed corrections, not a medical/perception model."""
 import math
 
-PERIODS=(24.,27.,23.,30.)
-DRIFTS=(-2.45,-2.50,.58,-2.45)
+PERIODS=(48.,54.,50.)
+DRIFTS=(-2.55,-2.65,-2.50)
 
 
 def ease(a,b,t,start,end):
@@ -14,19 +14,25 @@ def drowsy_targets(elapsed,settled=False):
     if elapsed<=30.:return 35.,0.
     t=(elapsed-30.)%sum(PERIODS);episode=0
     while t>=PERIODS[episode]:t-=PERIODS[episode];episode+=1
-    base=ease(35.,32.,elapsed,30.,40.)+.7*math.sin((elapsed-30.)*.13)
+    base=ease(35.,38.,elapsed,30.,40.)+1.2*math.sin((elapsed-30.)*.17)
     if settled:return base,0.
-    drift=DRIFTS[episode];overshoot=.16 if drift<0. else -.12
+    drift=DRIFTS[episode]
     if t<6.:offset=ease(0.,drift,t,0.,6.)
-    elif t<9.5:offset=drift
-    elif t<14.1:offset=ease(drift,overshoot,t,9.5,14.1)
-    elif t<15.6:offset=ease(overshoot,0.,t,14.1,15.6)
+    elif t<19.:
+        # Stay across the lane boundary for 13 seconds, with small irregular
+        # corrections inside the adjacent lane instead of a perfectly held pose.
+        envelope=math.sin(math.pi*(t-6.)/13.)**2
+        offset=drift+envelope*(.15*math.sin((t-6.)*1.1)+.07*math.sin((t-6.)*2.3))
+    elif t<25.:offset=ease(drift,.38,t,19.,25.)
+    elif t<31.:offset=ease(.38,-2.25,t,25.,31.)
+    elif t<34.:offset=-2.25
+    elif t<40.:offset=ease(-2.25,0.,t,34.,40.)
     else:offset=0.
-    # A gradual loss of speed, a brief brake at the delayed correction, then
-    # a finite recovery. Quiet intervals differ between episodes.
-    slowdown=ease(0.,16.,t,0.,6.)-ease(0.,16.,t,10.5,16.)
-    brake=ease(0.,2.5,t,9.5,10.3)-ease(0.,2.5,t,10.5,13.5)
+    # Lateral wandering is the stimulus. Do not replace it with prolonged crawl.
+    slowdown=ease(0.,4.,t,0.,6.)-ease(0.,4.,t,19.,25.)
+    brake=ease(0.,1.5,t,19.,20.)-ease(0.,1.5,t,20.,23.)
     return base-slowdown-brake,offset
+
 
 
 def clear_lateral_target(current,target,lead_half_width,neighbors):

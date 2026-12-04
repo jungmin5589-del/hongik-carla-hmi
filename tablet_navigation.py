@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlencode, urlparse, unquote
 ROOT = Path(__file__).resolve().parent
 COOKIE = 'hongik_tablet'
 BACKEND = 'http://127.0.0.1:8774'
-STATIC = {'/cockpit.css','/cockpit.js','/driving-sound.css','/driving-sound.js',
+STATIC = {'/cockpit.css','/cockpit.js','/driving-sound.css','/driving-sound.js','/ux-recording.js',
  '/exterior-sound.js','/hongik-assistant.css','/language.js','/midterm-audio.js',
  '/midterm-panel.css','/midterm-panel.js','/multimodal.css','/nurec-map-context.js',
  '/nurec-nav-boot.js','/nurec-nav.css','/nurec-nav.js','/recorded-cabin.js',
@@ -72,7 +72,7 @@ def clean_script(payload, path):
 
 def safe_state(data):
     keys={'connected','schema','timestamp','frame','map','map_context','lane_width_m',
-          'ego','road','actors','world_pose','destinations','route','session','passive','renderer','experiment'}
+          'ego','road','actors','world_pose','destinations','route','session','passive','renderer','experiment','research'}
     value={key:data[key] for key in keys if key in data}
     raw=data.get('nurec',{})
     value['nurec']={key:raw[key] for key in ('kind','phase','mode','quality','width','height',
@@ -93,7 +93,7 @@ def serve(h, gateway, head=False):
     vendor=bool(re.fullmatch(r'/vendor/[A-Za-z0-9_.-]+\.(?:js|woff2)',path))
     icon=bool(re.fullmatch(r'/ui-assets/[A-Za-z0-9_-]+\.svg',path))
     audio=bool(SOUNDS.fullmatch(path)) or path in {'/api/footsteps/bank.wav',
-        '/api/mechanical-audio/scrape.wav','/api/recorded-cabin/bank.wav','/api/cabin-audio/bank.wav','/api/cabin-audio/drive.mp3'}
+        '/api/mechanical-audio/scrape.wav','/api/recorded-cabin/bank.wav','/api/cabin-audio/bank.wav','/api/cabin-audio/drive.mp3','/api/cabin-audio/highway.mp3'}
     media=bool(MEDIA.fullmatch(path))
     stt_job=bool(re.fullmatch(r'/api/stt/jobs/[a-f0-9]{32}',path))
     known=path in STATIC|JSON_GET|{'/','/navigation','/tablet-boot.js','/frame.jpg','/api/reply'} or vendor or icon or audio or media or stt_job
@@ -142,12 +142,14 @@ def serve(h, gateway, head=False):
 
 def post(h,gateway,body):
     path=urlparse(h.path).path
-    if path not in ('/api/command','/control','/api/select','/api/participant','/api/experiment/request','/api/stt/transcribe','/api/survey','/api/emergency/end'):return False
+    if path not in ('/api/command','/control','/api/select','/api/participant','/api/experiment/request','/api/stt/transcribe','/api/survey','/api/emergency/end','/api/ux-events'):return False
     if not authenticated(h,gateway):h.fail('전체 내비 연결이 필요합니다.',401);return True
     try:
         if path=='/api/command':h.send(gateway.queue_command(body,source='hongik_tablet'));return True
         state=gateway.state()
-        if path in ('/api/survey','/api/emergency/end'):
+        if path=='/api/ux-events':
+            clean=body  # Backend accepts a known completed trial's late telemetry only.
+        elif path in ('/api/survey','/api/emergency/end'):
             if body.get('session_id')!=state.get('session'):raise ValueError('현재 주행에서 다시 요청해 주세요.')
             clean=body
         elif path=='/api/experiment/request':

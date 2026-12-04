@@ -147,6 +147,18 @@ class TwoLaneRoute(HighwayRoute):
                 factor=min(factor,max(0.,min(1.,(abs(ahead)-12.)/25.)))
         return factor*factor*(3.-2.*factor)
 
+    def sustained_weave_factor(self,s):
+        # The route builder validates BOTH mapped lanes through straight
+        # junction connectors. Only bends need a forced return to the right
+        # lane; treating every straight junction as a corner fragments weaving.
+        factor=1.
+        for ahead in range(-12,34,2):
+            _,a=self.sample(s+ahead-3.);_,b=self.sample(s+ahead+3.)
+            sharp=abs((b-a+math.pi)%(2*math.pi)-math.pi)>.12
+            if sharp:factor=min(factor,max(0.,min(1.,(abs(ahead)-6.)/20.)))
+        return factor*factor*(3.-2.*factor)
+
+
 
 def map_for_profile(profile):
     return 'Town03' if profile in ('yield','carpool') else 'Town05' if profile=='night' else 'Town04'

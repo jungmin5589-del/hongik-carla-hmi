@@ -44,6 +44,7 @@ from passing_traffic import recycle_destination,PassingRelease,paced_speed
 from congestion_arrival import arrival_plan,traffic_readiness
 from traffic_entry import entry_slot_clear
 from drowsy_driver import clear_lateral_target
+from ux_recording import driving_context
 from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step,close_trial_following
 
 ROOT = Path(__file__).resolve().parent
@@ -177,7 +178,7 @@ class NativeNavigation(NavigationAdapter):
         with b.lock,self.state_cache_lock:
             key=(getattr(b.scenario,'session',None),b.state.get('phase'),b.command.get('mode'))
             if self.state_cache is not None and key==self.state_cache_key and time.monotonic()-self.state_cached_at<.1:return self.state_cache
-            value=self.uncached_state();self.state_cache=value;self.state_cached_at=time.monotonic();self.state_cache_key=key
+            value=self.uncached_state();value['research']=dict(recording=bool(getattr(b.scenario,'research_participant_id',None)),ux_schema='cockpit-ux-v1');self.state_cache=value;self.state_cached_at=time.monotonic();self.state_cache_key=key
             return value
 
     def options(self):
@@ -427,7 +428,7 @@ class NativeBridge:
             self.scenario=cargo_cls(event_path) if profile=='cargo' else yield_cls(event_path,self.route) if profile=='yield' else context_cls(profile,event_path,self.ego_s,offset) if profile in CONTEXT_OPTIONS else native_cls(profile,event_path)
             setting=getattr(self,'experiment_spec',None)
             record_condition=('PRACTICE' if setting['practice'] else 'AI_ON' if setting['ai_enabled'] else 'AI_OFF') if setting else self.condition
-            self.research.attach(self.scenario,profile,record_condition,self.language,experiment=setting)
+            self.research.attach(self.scenario,profile,record_condition,self.language,experiment=setting,context_provider=lambda:driving_context(self))
             if modern:
                 self.scenario.study.bind(self,self.condition)
                 # Verify/cache acknowledgement durations before any car moves.
@@ -705,7 +706,7 @@ class NativeBridge:
                     if self.profile in ('congestion','night'):
                         lead['speed'],requested_offset=lead_targets(self.profile,elapsed,practice,elapsed<sc.settle_until)
                         if self.profile=='night':
-                            requested_offset*=min(1.,1.8*self.route.weave_factor(lead['s']))
+                            requested_offset*=self.route.sustained_weave_factor(lead['s'])
                             lp,ly=self.route.sample(lead['s']);lt=snapshot.find(lead['actor'].id).get_transform()
                             actual_offset=(lt.location.x-lp[0])*-math.sin(ly)+(lt.location.y-lp[1])*math.cos(ly)
                             neighbors=[]
@@ -1070,9 +1071,9 @@ def handler(bridge):
                 elif path=='/api/cabin-audio':
                     from cabin_recording import catalog
                     self.send(catalog())
-                elif path=='/api/cabin-audio/drive.mp3':
+                elif path in ('/api/cabin-audio/drive.mp3','/api/cabin-audio/highway.mp3'):
                     from cabin_recording import stream
-                    stream(self)
+                    stream(self,highway=urlparse(self.path).path.endswith('/highway.mp3'))
                 elif path.startswith('/media/'):stream_music(self,path.removeprefix('/media/'))
                 elif path=='/api/reply':
                     q=parse_qs(urlparse(self.path).query);self.send(bridge.navigation.reply(q.get('session',[''])[0],q.get('id',[''])[0]))
@@ -1124,12 +1125,15 @@ def handler(bridge):
                 self.send_error(403);return
             try:
                 size=int(self.headers.get('Content-Length','0'))
-                if not 0<size<=(3000000 if self.path=='/api/stt/transcribe' else 65536 if self.path=='/api/survey' else 4096):raise ValueError('Invalid request size')
+                if not 0<size<=(3000000 if self.path=='/api/stt/transcribe' else 65536 if self.path in ('/api/survey','/api/ux-events') else 4096):raise ValueError('Invalid request size')
                 body=json.loads(self.rfile.read(size))
                 if not isinstance(body,dict):raise ValueError('Invalid request')
                 if self.path.startswith('/api/stt/'):
                     from stt_proxy import proxy_post
                     self.send(proxy_post(self.path,body,bridge))
+                elif self.path=='/api/ux-events':
+                    from ux_recording import capture
+                    with bridge.lock:self.send(capture(bridge,body))
                 elif self.path=='/api/survey':
                     from survey_store import current
                     with bridge.lock:self.send(current(bridge,body))
@@ -1210,9 +1214,9 @@ def handler(bridge):
         def do_HEAD(self):
             path=urlparse(self.path).path
             if path.startswith('/media/'):stream_music(self,path.removeprefix('/media/'),head=True)
-            elif path=='/api/cabin-audio/drive.mp3':
+            elif path in ('/api/cabin-audio/drive.mp3','/api/cabin-audio/highway.mp3'):
                 from cabin_recording import stream
-                stream(self,head=True)
+                stream(self,head=True,highway=urlparse(self.path).path.endswith('/highway.mp3'))
             else:self.send_error(404)
     return Handler
 
