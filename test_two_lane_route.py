@@ -18,8 +18,8 @@ class TwoLanePolicyTests(unittest.TestCase):
         values=[lead_targets('night',t/10.) for t in range(550,3000)]
         self.assertLess(min(o for _,o in values),-2.2)
         self.assertGreater(max(o for _,o in values),-.5)
-        self.assertTrue(all(-3.5<o<0. for _,o in values))
-        self.assertGreater(max(v for v,_ in values)-min(v for v,_ in values),20.)
+        self.assertTrue(all(-3.5<o<.65 for _,o in values))
+        self.assertGreater(max(v for v,_ in values)-min(v for v,_ in values),15.)
 
     def test_lapped_traffic_still_brakes_for_physically_nearby_vehicles(self):
         route=NS(closed=True,length=1000.)

@@ -30,14 +30,8 @@ def lead_targets(profile,elapsed,practice=False,settled=False):
   speed=30.+4.*math.sin(t*.28)-15.*dip
   lateral=.54*math.sin(t*.49)+.16*math.sin(t*.91)
   return CONGESTION_INTRO_SPEED+ramp*(speed-CONGESTION_INTRO_SPEED),ramp*lateral
- amplitude=blend(.65,.95,elapsed,40.,55.)
- ramp=blend(0.,1.,elapsed,30.,40.)
- t=max(0.,elapsed-30.);cycle=t%39.
- dip=blend(0.,1.,cycle,12.,17.)-blend(0.,1.,cycle,19.,25.)
- speed=28.+8.*math.sin(t*.23)+3.*math.sin(t*.51)-8.*dip
- # The ego follows the right lane. Negative offsets cross the boundary into
- # the left lane of the two-lane road, never toward an invented third lane.
- return 35.+ramp*(speed-35.),ramp*(-1.35+amplitude*(.2 if settled else 1.)*math.sin(t*2*math.pi/10.5))
+ from drowsy_driver import drowsy_targets
+ return drowsy_targets(elapsed,settled)
 
 # Fixed fleet fills the rear/forward corridor without a 300 m startup hole.
 # Passing windows are spatial and independent of passenger button clicks.
@@ -66,8 +60,8 @@ def following_gap(profile,elapsed):
 def truck_formation(relative,elapsed,lane=1):
  return relative+blend(45.,0.,elapsed,60.,75.)+(6. if lane==2 else 0.)
 
-def limited_offset(current,target,dt):
- return current+max(-.5*max(0.,dt),min(.5*max(0.,dt),target-current))
+def limited_offset(current,target,dt,rate=.5):
+ return current+max(-rate*max(0.,dt),min(rate*max(0.,dt),target-current))
 
 
 def large_vehicle_positions(lane):

@@ -511,6 +511,25 @@ def bay_run_in_clear(route,start,base,stop,offset,obstacles):
     return True
 
 
+def mapped_stop_offsets(route,road_map,distance):
+    """Only actual same-direction shoulder/parking lanes beside the route."""
+    import carla
+    centre,yaw=route.sample(distance)
+    anchor=road_map.get_waypoint(carla.Location(x=float(centre[0]),y=float(centre[1]),z=float(centre[2])))
+    if not anchor:return ()
+    lane=anchor;result=[];seen={anchor.id}
+    for _ in range(5):
+        lane=lane.get_right_lane()
+        if not lane or lane.id in seen or lane.lane_id*anchor.lane_id<=0:break
+        seen.add(lane.id)
+        if lane.lane_type not in (carla.LaneType.Shoulder,carla.LaneType.Parking):break
+        if lane.lane_width>=3.:
+            p=lane.transform.location
+            offset=(p.x-centre[0])*-math.sin(yaw)+(p.y-centre[1])*math.cos(yaw)
+            result.extend((offset,offset-.2,offset+.2))
+    return tuple(result)
+
+
 def find_bay(b):
     if not b or not b.route or not b.world:return None
     import carla
@@ -527,6 +546,8 @@ def find_bay(b):
     for ds in range(25 if small else 65,161,5):
         s=b.ego_s+ds
         if small and s>b.route.length-6.:break
+        if b.profile=='night' and len(getattr(b.route,'lane_offsets',()))==2:
+            offsets=mapped_stop_offsets(b.route,road_map,s)
         for off in offsets:
             valid=True
             for forward in (-4.,0.,4.):

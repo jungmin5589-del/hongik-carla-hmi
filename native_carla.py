@@ -43,6 +43,7 @@ from traffic_intro import fast_positions,passing_speed,limited_offset,large_vehi
 from passing_traffic import recycle_destination,PassingRelease,paced_speed
 from congestion_arrival import arrival_plan,traffic_readiness
 from traffic_entry import entry_slot_clear
+from drowsy_driver import clear_lateral_target
 from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step,close_trial_following
 
 ROOT = Path(__file__).resolve().parent
@@ -703,8 +704,20 @@ class NativeBridge:
                     close_parameters=close_trial_following(self.profile,practice)
                     if self.profile in ('congestion','night'):
                         lead['speed'],requested_offset=lead_targets(self.profile,elapsed,practice,elapsed<sc.settle_until)
-                        if self.profile=='night':requested_offset*=self.route.weave_factor(lead['s'])
-                        lead['offset']=limited_offset(lead['offset'],requested_offset,dt if driving else 0.)
+                        if self.profile=='night':
+                            requested_offset*=min(1.,1.8*self.route.weave_factor(lead['s']))
+                            lp,ly=self.route.sample(lead['s']);lt=snapshot.find(lead['actor'].id).get_transform()
+                            actual_offset=(lt.location.x-lp[0])*-math.sin(ly)+(lt.location.y-lp[1])*math.cos(ly)
+                            neighbors=[]
+                            for other in self.vehicles:
+                                if other is lead or other.get('staged_fast') or other.get('staged_intro'):continue
+                                body=snapshot.find(other['actor'].id)
+                                if body is None:continue
+                                p,y=self.route.sample(other['s']);tr=body.get_transform()
+                                off=(tr.location.x-p[0])*-math.sin(y)+(tr.location.y-p[1])*math.cos(y)
+                                neighbors.append((route_gap(self.route,other['s'],lead['s']),off,other['extent'].x+lead['extent'].x,other['extent'].y))
+                            requested_offset=clear_lateral_target(actual_offset,requested_offset,lead['extent'].y,neighbors)
+                        lead['offset']=limited_offset(lead['offset'],requested_offset,dt if driving else 0.,rate=.85 if self.profile=='night' else .5)
                         target=lead['speed']
                         if not practice and getattr(getattr(sc,'study',None),'phase','idle')=='idle' and not getattr(getattr(sc,'study',None),'action',None):
                             sc.desired_gap=following_gap(self.profile,elapsed)
