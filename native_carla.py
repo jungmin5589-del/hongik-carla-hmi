@@ -24,7 +24,7 @@ from io import BytesIO
 from action_outcome import ActionOutcome
 from navigation_adapter import NavigationAdapter, navigation_html, static_asset
 from native_carla_route import HighwayRoute, steering, fog_density, curve_speed_limit, map_for_profile, build_profile_route
-from native_traffic_view import visible_vehicle_snapshot
+from native_traffic_view import visible_vehicle_snapshot,navigation_actor_id
 from native_alignment import route_atlas, route_index, start_alignment, steering_geometry, tracking_alignment, ego_lane, route_gap
 from scenario2 import Scenario2
 from voice_bank import narration, audio_path
@@ -42,6 +42,7 @@ from traffic_intro import ONSET_SECONDS,INTRO_GAP,NOVICE_GAP,DROWSY_GAP,blend,fo
 from traffic_intro import fast_positions,passing_speed,limited_offset,large_vehicle_positions,large_vehicle_speed,convoy_speed,FAST_FRONT,FAST_REAR,FAST_HEADWAYS
 from passing_traffic import recycle_destination,PassingRelease,paced_speed
 from congestion_arrival import arrival_plan,traffic_readiness
+from traffic_entry import entry_slot_clear
 from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step,close_trial_following
 
 ROOT = Path(__file__).resolve().parent
@@ -253,7 +254,7 @@ class NativeNavigation(NavigationAdapter):
             at=actor_snapshot.get_transform();p=local(at.location.x,at.location.y,at.rotation.yaw)
             if not -45<p['forward_m']<180 or abs(p['right_m'])>25:continue
             extent=item['extent']
-            actors.append(dict(id=item['actor'].id,kind='vehicle',label='앞차' if item['role']=='lead' else '주변 차량',
+            actors.append(dict(id=navigation_actor_id(item),actor_id=item['actor'].id,kind='vehicle',label='앞차' if item['role']=='lead' else '주변 차량',
                                role='lead' if item['role']=='lead' else 'context',vehicle_type='large' if extent.x>3 else 'car',
                                length_m=extent.x*2,width_m=extent.y*2,height_m=extent.z*2,
                                speed_kmh=item.get('render_speed',0.) if item.get('guided_flow') else actor_snapshot.get_velocity().length()*3.6,
@@ -773,19 +774,20 @@ class NativeBridge:
                                     nearby=[other for other in self.vehicles if other is not item and other['actor'].id in positions and 0<other['s']-destination<45.]
                                     insertion_speed=curve_speed_limit(self.route,destination,item['offset'],kph)/3.6 if self.profile=='congestion' else min(kph/3.6,current[item['actor'].id][0])
                                     if nearby:insertion_speed=min(insertion_speed,current[min(nearby,key=lambda other:other['s'])['actor'].id][0])
-                                    item['actor'].apply_control(carla.VehicleControl(throttle=0.,brake=0.,steer=0.,hand_brake=False))
-                                    item['actor'].set_transform(pose)
-                                    if item.get('staged_fast'):
-                                        item['actor'].set_simulate_physics(True);item['staged_fast']=False
-                                    item['actor'].set_target_angular_velocity(carla.Vector3D())
-                                    item['actor'].set_target_velocity(carla.Vector3D(x=math.cos(a)*insertion_speed,y=math.sin(a)*insertion_speed))
-                                    item['s']=destination;item['steer']=0.;item['acc']=0.;item['command_speed']=insertion_speed
-                                    positions[item['actor'].id]=destination
-                                    if large:self.truck_releases[lane].released(item['actor'].id)
-                                    elif self.profile=='congestion':self.passing_release.released(item['actor'].id)
-                                    item['recycle_count']=item.get('recycle_count',0)+1
-                                    item['recycle_until_frame']=snapshot.frame+3
-                                    continue
+                                    if entry_slot_clear(self.route,item,destination,item['offset'],insertion_speed,self.vehicles,current):
+                                        item['actor'].apply_control(carla.VehicleControl(throttle=0.,brake=0.,steer=0.,hand_brake=False))
+                                        item['actor'].set_transform(pose)
+                                        if item.get('staged_fast'):
+                                            item['actor'].set_simulate_physics(True);item['staged_fast']=False
+                                        item['actor'].set_target_angular_velocity(carla.Vector3D())
+                                        item['actor'].set_target_velocity(carla.Vector3D(x=math.cos(a)*insertion_speed,y=math.sin(a)*insertion_speed))
+                                        item['s']=destination;item['steer']=0.;item['acc']=0.;item['command_speed']=insertion_speed
+                                        positions[item['actor'].id]=destination
+                                        if large:self.truck_releases[lane].released(item['actor'].id)
+                                        elif self.profile=='congestion':self.passing_release.released(item['actor'].id)
+                                        item['recycle_count']=item.get('recycle_count',0)+1
+                                        item['recycle_until_frame']=snapshot.frame+3
+                                        continue
                             if item.get('staged_fast'):continue
                         item['speed']=curve_speed_limit(self.route,item['s'],item['offset'],item['speed'])
                         actor=item['actor'];actor_snapshot=snapshot.find(actor.id)

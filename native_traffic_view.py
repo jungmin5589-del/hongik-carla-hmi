@@ -1,6 +1,13 @@
 """Publish only settled, above-road vehicle snapshots to the navigation map."""
 
 
+def navigation_actor_id(item):
+    # A hidden rear re-entry is a new visual lifetime. Reusing the physical ID
+    # makes the browser tween the old far-ahead mesh across the entire map.
+    actor=item['actor'].id;generation=item.get('recycle_count',0)
+    return str(actor)+':entry-'+str(generation) if generation else actor
+
+
 def visible_vehicle_snapshot(item, snapshot, ego_z):
     if item.get('staged_intro') or item.get('staged_fast'):
         return None

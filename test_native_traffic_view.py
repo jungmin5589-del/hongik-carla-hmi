@@ -1,9 +1,19 @@
 import unittest
 from types import SimpleNamespace as NS
-from native_traffic_view import visible_vehicle_snapshot
+from native_traffic_view import visible_vehicle_snapshot,navigation_actor_id
 
 
 class SnapshotTests(unittest.TestCase):
+    def test_a_missed_hidden_frame_still_cannot_tween_recycled_traffic(self):
+        item=dict(actor=NS(id=7))
+        first=navigation_actor_id(item)
+        item['recycle_count']=1
+        second=navigation_actor_id(item)
+        self.assertNotEqual(first,second)
+        self.assertEqual(second,navigation_actor_id(item))
+        item['recycle_count']=2
+        self.assertNotEqual(second,navigation_actor_id(item))
+
     def test_navigation_uses_two_lanes_and_one_snapshot_for_map_and_actors(self):
         import tempfile
         from pathlib import Path
