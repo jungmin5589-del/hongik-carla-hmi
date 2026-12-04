@@ -447,9 +447,11 @@ class StudyRequests:
                     summary=self.summary,observed_s=round(self.observed,2),observe_s=0. if self.finish_after_horn else 20.,
                     message=('주행이 끝났어요.' if self.finish_after_horn else '주변 상황을 확인했어요.') if self.phase=='complete' else self.feedback)
 
+    def indicator_requested(self):
+        return self.pending_at is not None and self.action in ('merge','pass') and self.phase in ('queued','applying') and not self.sc.completed
+
     def turn_signal(self):
-        changing=self.action in ('merge','pass') and self.phase=='applying'
-        return 'left' if changing and not self.sc.completed and (not self.lane_started or abs(self.offset-self.target_offset)>.35) else None
+        return 'left' if self.indicator_requested() and (self.phase=='queued' or not self.lane_started or abs(self.offset-self.target_offset)>.35) else None
 
     def public(self):
         sc=self.sc
@@ -458,7 +460,7 @@ class StudyRequests:
                     condition=self.condition,cancellable=not self.finish_after_horn and self.phase in ('queued','applying','observing'),
                     repeatable=self.phase=='observing' and self.action in ('horn','widen','lateral','inspect'),
                     repeat_count=self.repeat_count,view_seen=self.view_seen,service_end=self.service_end,
-                    turn_signal=self.turn_signal(),safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
+                    turn_signal=self.turn_signal(),turn_signal_requested=self.indicator_requested(),safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
                     source='scripted passenger request and physical CARLA state; not live remote assistance')
 
 

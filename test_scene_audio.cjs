@@ -1,6 +1,13 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 function load(name){const m={exports:{}};vm.runInNewContext(fs.readFileSync(path.join(__dirname,name),'utf8'),{module:m,Date,globalThis});return m.exports}
 const {AudioLease}=load('scene_audio.js'),{SpeechGate}=load('exterior_sound.js');
+const {shouldPlayIndicator}=load('scene_audio.js');
+const requested={action:'pass',phase:'queued',turn_signal:'left',turn_signal_requested:true};
+for(const study of [null,{}, {...requested,turn_signal_requested:false},{...requested,action:'widen'},{...requested,phase:'idle'},{...requested,phase:'observing'},{...requested,turn_signal:null}])assert.equal(shouldPlayIndicator({study}),false);
+assert.equal(shouldPlayIndicator({study:requested}),true);
+assert.equal(shouldPlayIndicator({study:{...requested,action:'merge',phase:'applying'}}),true);
+assert.equal(shouldPlayIndicator({completed:true,study:requested}),false);
+console.log('PASS indicators require an executed lane-change request, never a hazard or unrelated action');
 let value=null,now=100;const store={getItem:()=>value,setItem:(k,v)=>value=v,removeItem:()=>value=null};
 const a=new AudioLease('a',()=>{},{store,now:()=>now}),b=new AudioLease('b',()=>{},{store,now:()=>now});
 a.claim();assert(a.owns());assert(!b.owns());b.claim();assert(!a.owns());assert(b.owns());

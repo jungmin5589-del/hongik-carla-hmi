@@ -28,6 +28,11 @@
   }
   stop(){for(const s of this.active)try{s.stop()}catch{}this.active.clear();this.last=null;this.distance=0}
  }
+ function shouldPlayIndicator(s){
+  const request=s?.study;
+  return !s?.completed&&request?.turn_signal_requested===true&&
+   ['merge','pass'].includes(request.action)&&['queued','applying'].includes(request.phase)&&request.turn_signal==='left';
+ }
  class TurnSignal{
   constructor(ctx){this.ctx=ctx;this.active=new Set();this.lastBeat=null;this.count=0}
   update(left,elapsed){
@@ -86,7 +91,7 @@
     if(!running)this.gate.offer(ex?.voice_cue,s.elapsed_s,false);
     this.lastKnock=ex?.knock_count||0;this.lastHorn=s.horn_count||0;this.stop();return;
    }
-   this.indicator?.update(s.study?.turn_signal==='left',s.elapsed_s);
+   this.indicator?.update(shouldPlayIndicator(s),s.elapsed_s);
    const speaking=document.getElementById('research-sohee-audio')?.paused===false;if(speaking)this.lastEnd=performance.now();
    if(s.horn_count>this.lastHorn){if(this.anticipatedHorn!==s.horn_count)this.horn(s.horn_duration_s);this.anticipatedHorn=null}this.lastHorn=s.horn_count||0;
    this.gate.offer(ex?.voice_cue,s.elapsed_s,!c?.actor_retreat);
@@ -102,5 +107,5 @@
   }
   diagnostics(){let rms=0;if(this.meter&&this.outside&&!this.outside.paused){const a=new Float32Array(256);this.meter.getFloatTimeDomainData(a);rms=Math.sqrt(a.reduce((n,v)=>n+v*v,0)/a.length)}return {context:this.ctx?.state||'unarmed',owner:this.lease.isOwner(),voice:this.outside?.dataset.voiceKey||null,url:this.outside?.currentSrc||null,time:this.outside?.currentTime||0,paused:this.outside?.paused??true,rms,error:this.error,footsteps:this.steps?.status||'unarmed',footstepCount:this.steps?.count||0,indicatorClicks:this.indicator?.count||0}}
  }
- const api={AudioLease,Footsteps,TurnSignal,SceneAudio};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HongikSceneSound=api;
+ const api={AudioLease,Footsteps,TurnSignal,SceneAudio,shouldPlayIndicator};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HongikSceneSound=api;
 })(globalThis);

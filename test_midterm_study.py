@@ -41,11 +41,24 @@ class MidtermTests(unittest.TestCase):
     def test_left_indicator_covers_wait_and_change_but_stops_after_alignment(self):
         st=self.sc.study;st.action='pass';st.phase='queued'
         self.assertIsNone(st.turn_signal())
+        st.pending_at=0.
+        self.assertEqual(st.turn_signal(),'left')
+        self.assertTrue(st.public()['turn_signal_requested'])
         st.phase='applying';self.assertEqual(st.public()['turn_signal'],'left')
         st.lane_started=True;st.target_offset=-3.5;st.offset=-2.
         self.assertEqual(st.turn_signal(),'left')
         st.offset=-3.4;self.assertIsNone(st.turn_signal())
         st.offset=0.;self.sc.completed=True;self.assertIsNone(st.turn_signal())
+        self.assertFalse(st.public()['turn_signal_requested'])
+
+    def test_no_signal_for_hazard_details_other_actions_or_cancelled_requests(self):
+        st=self.sc.study
+        for action in (None,'horn','widen','safe_stop','inspect'):
+            st.action=action;st.pending_at=10.;st.phase='applying'
+            self.assertIsNone(st.turn_signal());self.assertFalse(st.indicator_requested())
+        st.action='merge';st.pending_at=10.
+        for phase in ('idle','stopping','observing','complete'):
+            st.phase=phase;self.assertIsNone(st.turn_signal())
     def test_night_lane_change_is_continuous_over_shorter_run_in(self):
         st=self.sc.study;st.lane_start_s=100.;st.lane_start_offset=0.;st.target_offset=-3.5
         rows=[st.lane_offset(100.+i*.1) for i in range(321)]
