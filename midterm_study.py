@@ -405,7 +405,7 @@ class StudyRequests:
                 self.lane_started=True;self.lane_start_elapsed=sc.elapsed;self.lane_start_offset=self.offset
                 self.lane_start_s=b.ego_s
             if not self.lane_started:
-                self.feedback='왼쪽 차량이 지나가고 안전한 간격이 생기기를 기다리고 있어요. 아직 차로를 바꾸지 않았어요.'
+                self.feedback='차로를 유지하며 앞차를 따라가고 있어요. 왼쪽 진입 공간이 확보되면 차로를 바꿀게요.'
                 sc.feedback=self.feedback
                 return speed,offset
             self.feedback='확보한 공간을 따라 왼쪽 차로로 천천히 이동하고 있어요.'

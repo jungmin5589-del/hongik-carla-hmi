@@ -135,6 +135,21 @@ class MidtermTests(unittest.TestCase):
         self.assertTrue(self.sc.completed);self.assertEqual(self.sc.completion_reason,'horn_audio_timeout')
         self.assertEqual(self.sc.study.status,'unfulfilled')
 
+    def test_request_queued_across_deadline_is_not_finished_by_a_stopped_sample(self):
+        self.sc.elapsed=299.;self.sc.study.action='pass';self.sc.study.phase='queued'
+        self.sc.tick(2.,True,0.,20.)
+        self.assertFalse(self.sc.completed)
+        self.sc.study.phase='idle';self.sc.tick(.1,True,0.,20.)
+        self.assertTrue(self.sc.completed);self.assertEqual(self.sc.completion_reason,'duration_end')
+
+    def test_blocked_pass_preserves_moving_following_target_after_deadline(self):
+        self.sc.elapsed=310.;st=self.sc.study;st.phase='applying';st.action='pass'
+        st.target_offset=-3.5;self.b.route=SimpleNamespace(width=3.5);self.b.ego_s=100.
+        with patch('fallen_cargo.left_lane_clear',return_value=False),patch('midterm_study.rear_approach_clear',return_value=False):
+            self.assertEqual(st.raw_targets(28.,0.),(28.,0.))
+        self.assertFalse(st.lane_started)
+        self.assertIn('앞차를 따라',st.feedback)
+
     def test_lane_request_interpolates_instead_of_jumping(self):
         study=self.sc.study;study.phase='applying';study.action='pass';study.target_offset=-3.5
         self.b.route=SimpleNamespace(width=3.5);self.b.ego_s=100.

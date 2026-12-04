@@ -45,7 +45,7 @@ from congestion_arrival import arrival_plan,traffic_readiness
 from traffic_entry import entry_slot_clear
 from drowsy_driver import clear_lateral_target
 from ux_recording import driving_context
-from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step,close_trial_following
+from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step,close_trial_following,trial_stop_due
 
 ROOT = Path(__file__).resolve().parent
 PORT, RPC = 8774, 2026
@@ -108,7 +108,7 @@ class NativeScenario(Scenario2):
             if self.outcome.phase == 'complete' and not self.completed:
                 self.completed, self.completion_reason = True, 'action_outcome'
                 self.feedback = self.outcome.summary
-            if self.elapsed >= 300 and not self.outcome.active and speed < .5 and not self.completed:
+            if self.elapsed >= 300 and not self.outcome.active and trial_stop_due(self.elapsed,self.outcome.phase,getattr(getattr(self,'study',None),'phase','idle')) and speed < .5 and not self.completed:
                 self.completed, self.completion_reason = True, 'duration_end'
                 self.log('trial_completed',reason='duration_end',speed_kph=speed)
 
@@ -724,7 +724,7 @@ class NativeBridge:
                             sc.desired_gap=following_gap(self.profile,elapsed)
                     lead_speed=snapshot.find(lead['actor'].id).get_velocity().length()*3.6
                     ego['speed']=safe_following_speed(speed/3.6,lead_speed/3.6,gap,sc.desired_gap,cruise_speed(self.profile,practice)/3.6,**close_parameters)*3.6
-                    if sc.outcome.phase in ('stopping','complete') or elapsed>=300:ego['speed']=0.
+                    if trial_stop_due(elapsed,sc.outcome.phase,getattr(getattr(sc,'study',None),'phase','idle')):ego['speed']=0.
                     ego['offset']=0.
                     if getattr(sc,'study',None):ego['speed'],ego['offset']=sc.study.targets(ego['speed'],ego['offset'])
                     if self.profile=='congestion' and driving and not practice and not self.dense_arrival_started and elapsed>=sc.ONSET_SECONDS:

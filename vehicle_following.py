@@ -39,3 +39,15 @@ def driving_step(previous_stamp,stamp,was_running,running):
     """A paused/setup interval is not a stale moving-vehicle control interval."""
     if previous_stamp is None or not was_running or not running:return 0.
     return max(0.,stamp-previous_stamp)
+
+
+def trial_stop_due(elapsed,outcome_phase='idle',study_phase='idle',duration=300.):
+    """A trial deadline must not brake in the middle of an accepted request.
+
+    The request controller owns its finite timeout and actual-result stop.
+    Pending requests have not begun an outcome yet, but need the same protection.
+    """
+    if outcome_phase in ('stopping','complete'):return True
+    if elapsed<duration:return False
+    if study_phase in ('queued','applying','observing'):return False
+    return outcome_phase=='idle'

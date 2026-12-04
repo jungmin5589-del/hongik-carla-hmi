@@ -36,3 +36,16 @@ class FollowingTests(unittest.TestCase):
  def test_small_comfort_deceleration_never_applies_positive_throttle(self):
   throttle,brake,_=longitudinal(8.,7.88,8.,.1)
   self.assertEqual(throttle,0.);self.assertGreater(brake,0.)
+
+
+class TrialDeadlineTests(unittest.TestCase):
+    def test_no_deadline_stop_while_request_is_queued_waiting_or_overtaking(self):
+        from vehicle_following import trial_stop_due
+        for elapsed in (299.,300.,310.,350.):
+            self.assertFalse(trial_stop_due(elapsed,'idle','queued'))
+            self.assertFalse(trial_stop_due(elapsed,'managed','applying'))
+            self.assertFalse(trial_stop_due(elapsed,'managed','observing'))
+        self.assertTrue(trial_stop_due(300.,'idle','idle'))
+        self.assertTrue(trial_stop_due(310.,'stopping','stopping'))
+        self.assertTrue(trial_stop_due(200.,'complete','complete'))
+        self.assertFalse(trial_stop_due(299.,'idle','idle'))
