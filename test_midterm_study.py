@@ -38,7 +38,7 @@ class MidtermTests(unittest.TestCase):
             route=SimpleNamespace(length=100.,sample=lambda s,offset:([s,offset,0.],0.)))
         bay=find_nearby_parking(b)
         self.assertGreater(bay['s'],b.scenario.start_s);self.assertLess(bay['offset'],3.5)
-    def test_left_indicator_covers_wait_and_change_but_stops_after_alignment(self):
+    def test_physical_signal_stops_at_alignment_but_pass_audio_request_remains_active(self):
         st=self.sc.study;st.action='pass';st.phase='queued'
         self.assertIsNone(st.turn_signal())
         st.pending_at=0.
@@ -47,7 +47,8 @@ class MidtermTests(unittest.TestCase):
         st.phase='applying';self.assertEqual(st.public()['turn_signal'],'left')
         st.lane_started=True;st.target_offset=-3.5;st.offset=-2.
         self.assertEqual(st.turn_signal(),'left')
-        st.offset=-3.4;self.assertIsNone(st.turn_signal())
+        st.offset=-3.4;self.assertIsNone(st.turn_signal());self.assertTrue(st.indicator_requested())
+        st.phase='observing';self.assertFalse(st.indicator_requested());st.phase='applying'
         st.offset=0.;self.sc.completed=True;self.assertIsNone(st.turn_signal())
         self.assertFalse(st.public()['turn_signal_requested'])
 
