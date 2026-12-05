@@ -11,6 +11,8 @@ from pathlib import Path
 
 CACHE=Path(__file__).resolve().parent.parent/'cache'/'recorded-cabin'
 FILENAME='bigsoundbank-3099.mp3'
+# Steady excerpts exclude the original driver's periodic indicator clicks.
+STEADY_LOOPS={'drive':dict(start_s=100.,end_s=120.),'highway':dict(start_s=16.,end_s=36.)}
 
 
 @lru_cache(maxsize=1)
@@ -38,10 +40,10 @@ def catalog():
         _,r=verified()
         high=None
         try:
-            _,h=verified_highway();high=dict(url='/api/cabin-audio/highway.mp3',title=h['title'],source_url=h['source_url'],license=h['license'])
+            _,h=verified_highway();high=dict(url='/api/cabin-audio/highway.mp3',title=h['title'],source_url=h['source_url'],license=h['license'],loop=dict(STEADY_LOOPS['highway']))
         except (OSError,ValueError,KeyError):pass
         return dict(available=True,url='/api/cabin-audio/drive.mp3',title=r['title'],author=r['author'],
-                    license=r['license'],source_url=r['source_url'],recorded_elsewhere=True,highway=high)
+                    license=r['license'],source_url=r['source_url'],recorded_elsewhere=True,highway=high,loop=dict(STEADY_LOOPS['drive']))
     except (OSError,ValueError,KeyError):return dict(available=False,reason='실제 주행 녹음 파일을 준비해 주세요.')
 
 

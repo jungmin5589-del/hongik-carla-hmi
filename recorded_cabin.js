@@ -16,6 +16,9 @@
   constructor(ctx,asset,onerror=()=>{}){
    if(!/^\/api\/cabin-audio\/(?:drive|highway)\.mp3$/.test(asset.url))throw new Error('Invalid cabin recording URL');
    this.ctx=ctx;this.dead=false;this.active=0;this.crossing=false;this.started=false;this.failed=false;this.onerror=onerror;
+   const clip=asset.loop;
+   if(clip&&(!Number.isFinite(clip.start_s)||!Number.isFinite(clip.end_s)||clip.start_s<0||clip.end_s-clip.start_s<10))throw new Error('Invalid cabin recording excerpt');
+   this.start=clip?.start_s||0;this.end=clip?.end_s??null;
    this.master=ctx.createGain();this.master.gain.value=0;
    this.bass=ctx.createBiquadFilter();this.bass.type='lowshelf';this.bass.frequency.value=180;
    this.air=ctx.createBiquadFilter();this.air.type='highshelf';this.air.frequency.value=1500;
@@ -36,20 +39,22 @@
   }
   play(row){
    if(this.dead)return;
+   if(row.audio.currentTime<this.start||(this.end!==null&&row.audio.currentTime>=this.end))row.audio.currentTime=this.start;
    row.audio.play().catch(()=>{if(!this.dead){this.failed=true;this.master.gain.value=0;this.onerror()}});
   }
   mix(){
    if(this.dead||!this.started||this.failed)return;
    const a=this.rows[this.active],b=this.rows[1-this.active],now=this.ctx.currentTime;
-   if(!this.crossing&&Number.isFinite(a.audio.duration)&&a.audio.duration-a.audio.currentTime<3){
-    b.audio.currentTime=0;this.crossing=true;this.play(b);
+   const end=Math.min(this.end??Infinity,a.audio.duration);
+   if(!this.crossing&&Number.isFinite(end)&&end-a.audio.currentTime<3){
+    b.audio.currentTime=this.start;this.crossing=true;this.play(b);
    }
    if(this.crossing){
-    const u=Math.max(0,Math.min(1,b.audio.currentTime/3));
+    const u=Math.max(0,Math.min(1,(b.audio.currentTime-this.start)/3));
     a.node.gain.setTargetAtTime(Math.cos(u*Math.PI/2),now,.08);
     b.node.gain.setTargetAtTime(Math.sin(u*Math.PI/2),now,.08);
-    if(u>=1){a.audio.pause();a.audio.currentTime=0;this.active=1-this.active;this.crossing=false}
-   }else a.node.gain.setTargetAtTime(Math.min(1,a.audio.currentTime/1.2),now,.12);
+    if(u>=1){a.audio.pause();a.audio.currentTime=this.start;this.active=1-this.active;this.crossing=false}
+   }else a.node.gain.setTargetAtTime(Math.max(0,Math.min(1,(a.audio.currentTime-this.start)/1.2)),now,.12);
   }
   update(speed,traffic,speaking,volume=.65,acceleration=0){
    const value=gain(speed,speaking,volume);

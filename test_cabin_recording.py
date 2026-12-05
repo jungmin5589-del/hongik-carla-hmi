@@ -37,5 +37,12 @@ class RecordingTests(unittest.TestCase):
     def test_missing_asset_has_no_synthetic_fallback(self):
         (self.root/cabin.FILENAME).unlink();self.assertFalse(cabin.catalog()['available'])
 
+    def test_only_steady_excerpts_are_selected_for_background_audio(self):
+        data=cabin.catalog()
+        self.assertEqual(data['loop'],dict(start_s=100.,end_s=120.))
+        with patch.object(cabin,'verified_highway',return_value=(self.root/'highway.mp3',self.record)):
+            data=cabin.catalog()
+        self.assertEqual(data['highway']['loop'],dict(start_s=16.,end_s=36.))
+
 
 if __name__=='__main__':unittest.main()

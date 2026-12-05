@@ -28,3 +28,13 @@ layers.update(30,[],false,.65);assert.equal(layers.highDeck,null);
 layers.update(80,[],false,.65);assert(layers.highDeck);assert.equal(layers.blend,1);assert(layers.highDeck.master.gain.value>0);
 layers.update(0,[],false,.65);assert.equal(layers.master.gain.value,0);assert.equal(layers.highDeck.master.gain.value,0);layers.dispose();
 assert(media.every(a=>a.playbackRate===1));console.log('PASS real low/high road layers, load EQ, no pitch change and stationary fade');
+
+const excerpt=new Player(ctx,{url:'/api/cabin-audio/drive.mp3',loop:{start_s:100,end_s:120}});
+excerpt.update(30,[],false,.65);assert.equal(excerpt.rows[0].audio.currentTime,100);
+excerpt.rows[0].audio.currentTime=118;excerpt.mix();
+assert(excerpt.crossing);assert.equal(excerpt.rows[1].audio.currentTime,100);
+excerpt.rows[1].audio.currentTime=101.5;excerpt.mix();assert(Math.abs(excerpt.rows[0].node.gain.value-Math.SQRT1_2)<1e-6);
+excerpt.rows[1].audio.currentTime=103;excerpt.mix();assert.equal(excerpt.active,1);assert.equal(excerpt.rows[0].audio.currentTime,100);
+assert(excerpt.rows.every(r=>r.audio.playbackRate===1));excerpt.dispose();
+assert.throws(()=>new Player(ctx,{url:'/api/cabin-audio/drive.mp3',loop:{start_s:100,end_s:105}}));
+console.log('PASS steady recorded excerpts seek and overlap within their bounds without playing the original indicator sections');

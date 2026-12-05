@@ -31,8 +31,7 @@
  function shouldPlayIndicator(s){
   const request=s?.study;
   return !s?.completed&&request?.turn_signal_requested===true&&
-   ['merge','pass'].includes(request.action)&&['queued','applying'].includes(request.phase)&&
-   (request.action==='pass'||request.turn_signal==='left');
+   request.action==='pass'&&['queued','applying'].includes(request.phase);
  }
  class TurnSignal{
   constructor(ctx){this.ctx=ctx;this.active=new Set();this.count=0;this.timer=null;this.next=null;this.validUntil=0}

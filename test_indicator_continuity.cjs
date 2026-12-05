@@ -6,6 +6,7 @@ const request={action:'pass',phase:'applying',turn_signal_requested:true,turn_si
 assert(shouldPlayIndicator({study:request}),'An aligned lane does not mean the pass is finished');
 for(const study of [{...request,turn_signal_requested:false},{...request,phase:'observing'},{...request,phase:'stopping'},{...request,phase:'idle'},{...request,action:'widen'},{...request,action:'merge'}])assert(!shouldPlayIndicator({study}));
 assert(!shouldPlayIndicator({completed:true,study:request}));
+assert(!shouldPlayIndicator({study:{...request,action:'merge',turn_signal:'left'}}));
 const node=()=>({connect(){return this},disconnect(){},gain:{value:0},frequency:{value:0},Q:{value:0}});
 const ctx={currentTime:0,sampleRate:48000,destination:{},createBuffer(c,n){const data=new Float32Array(n);return {getChannelData:()=>data}},createBufferSource(){return {...node(),start(at){starts.push(at)},stop(){stopped++}}},createBiquadFilter:node,createGain:node};
 const click=new TurnSignal(ctx);click.update(shouldPlayIndicator({study:request}),0);const initial=click.count;

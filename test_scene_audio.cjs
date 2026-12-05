@@ -5,7 +5,7 @@ const {shouldPlayIndicator}=load('scene_audio.js');
 const requested={action:'pass',phase:'queued',turn_signal:'left',turn_signal_requested:true};
 for(const study of [null,{}, {...requested,turn_signal_requested:false},{...requested,action:'widen'},{...requested,phase:'idle'},{...requested,phase:'observing'}])assert.equal(shouldPlayIndicator({study}),false);
 assert.equal(shouldPlayIndicator({study:requested}),true);
-assert.equal(shouldPlayIndicator({study:{...requested,action:'merge',phase:'applying'}}),true);
+assert.equal(shouldPlayIndicator({study:{...requested,action:'merge',phase:'applying'}}),false);
 assert.equal(shouldPlayIndicator({completed:true,study:requested}),false);
 assert.equal(shouldPlayIndicator({study:{...requested,phase:'applying',turn_signal:null}}),true);
 assert.equal(shouldPlayIndicator({study:{...requested,action:'merge',phase:'applying',turn_signal:null}}),false);
