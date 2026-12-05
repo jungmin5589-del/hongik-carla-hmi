@@ -1035,6 +1035,16 @@ def handler(bridge):
                 elif path.startswith('/api/stt'):
                     from stt_proxy import proxy_get
                     self.send(proxy_get(path))
+                elif path=='/experiment-setup.js':self.send((ROOT/'experiment_setup.js').read_bytes(),'application/javascript; charset=utf-8')
+                elif path=='/api/experiment/status':
+                    sc=bridge.scenario
+                    self.send(dict(revision=REVISION,phase=bridge.state['phase'],ready=bridge.state.get('departure_ready',False),
+                        active=bool(sc and sc.elapsed>0 and not sc.completed and not bridge.state.get('drive_guard')),
+                        completed=bool(sc and sc.completed),session=sc.session if sc else None,elapsed_s=sc.elapsed if sc else 0.,
+                        experiment_index=(getattr(bridge,'experiment_spec',None) or {}).get('index'),
+                        recording=bool(sc and getattr(sc,'research_participant_id',None)),participant=bridge.research.current_participant(),
+                        sync=bridge.research.sync_status(),motion_enabled=bool((bridge.state.get('motion') or {}).get('enabled')),
+                        error=bridge.state.get('error'),guard=bridge.state.get('drive_guard')))
                 elif path=='/admin':self.send((ROOT/'research_admin.html').read_bytes(),'text/html; charset=utf-8')
                 elif path=='/admin/api/trials':self.send(bridge.research.list(parse_qs(urlparse(self.path).query).get('q',[''])[0]))
                 elif path=='/admin/api/events':self.send(bridge.research.detail(parse_qs(urlparse(self.path).query).get('trial',[''])[0]))

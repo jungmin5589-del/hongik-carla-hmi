@@ -43,6 +43,7 @@ class ResearchTests(unittest.TestCase):
   self.store.config_path.write_text(json.dumps(config));(target/MARKER).write_text(json.dumps({'folder_id':'different','marker':'correct'}))
   self.trial();self.store.export();self.assertFalse((target/'research.sqlite3').exists());self.assertEqual(self.store.sync_status()['state'],'waiting-for-drive-desktop')
   (target/MARKER).write_text(json.dumps({'folder_id':'folder','marker':'correct'}));self.store.export()
+  target=self.store.device_folder(target)
   self.assertTrue((target/'trials.csv').is_file())
   with closing(sqlite3.connect(target/'research.sqlite3')) as db:self.assertEqual(db.execute('SELECT COUNT(*) FROM participants').fetchone()[0],1)
   self.store.participant('P002');self.store.export()
@@ -66,12 +67,32 @@ class AutoMirrorTests(unittest.TestCase):
     sc.elapsed=12.5;sc.log('navigation_study_choice',client_event={'choice':'study_horn'})
     deadline=time.monotonic()+5.;found=False
     while time.monotonic()<deadline:
-     file=target/'events.csv'
+     file=store.device_folder(target)/'events.csv'
      if file.exists() and 'navigation_study_choice' in file.read_text('utf-8-sig'):
       found=True;break
      time.sleep(.05)
     self.assertTrue(found,'registered choices must mirror without a manual sync click')
    finally:store.close()
+
+class DeviceMirrorTests(unittest.TestCase):
+ def test_two_pcs_do_not_overwrite_each_other_or_legacy_snapshots(self):
+  with tempfile.TemporaryDirectory() as folder:
+   root=Path(folder);target=root/'drive';target.mkdir()
+   config={'folder_id':'shared','marker':'checked','directory':str(target)}
+   (target/MARKER).write_text(json.dumps(config));(target/'trials.csv').write_text('legacy preserved')
+   stores=[ResearchStore(root/name,start_worker=False) for name in ('pc-a','pc-b')]
+   try:
+    for i,store in enumerate(stores):
+     store.config_path.write_text(json.dumps(config));store.participant('P'+str(i));store.export()
+    a,b=[store.device_folder(target) for store in stores]
+    self.assertNotEqual(a,b)
+    for i,path in enumerate((a,b)):
+     with closing(sqlite3.connect(path/'research.sqlite3')) as db:
+      self.assertEqual(db.execute('SELECT name FROM participants').fetchone()[0],'P'+str(i))
+    self.assertEqual((target/'trials.csv').read_text(),'legacy preserved')
+    self.assertEqual(stores[0].device_folder(target),a)
+   finally:
+    for store in stores:store.close()
 
 class AsyncResearchTests(unittest.TestCase):
  def test_recording_queue_does_not_wait_for_export_lock_and_keeps_event_time(self):

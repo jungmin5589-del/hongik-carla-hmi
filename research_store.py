@@ -186,6 +186,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_event_once ON events(trial_id,json_extract(
     def sync_status(self):
         config=json.loads(self.config_path.read_text('utf-8')) if self.config_path.exists() else {}
         return dict(self.sync_info,pending_records=self.event_queue.unfinished_tasks,configured=bool(config),folder_url=config.get('folder_url'),local_path=str(self.path))
+    def device_folder(self,target):
+        # Each Windows user's local DB owns a separate cloud snapshot. Do not
+        # overwrite another PC's data, or migrate/delete the old root snapshots.
+        path=self.root/'device-id.json'
+        if not path.exists():
+            try:
+                with path.open('x',encoding='utf-8') as out:json.dump({'id':uuid.uuid4().hex},out)
+            except FileExistsError:pass
+        identity=json.loads(path.read_text('utf-8'))['id']
+        if not isinstance(identity,str) or len(identity)!=32 or any(c not in '0123456789abcdef' for c in identity):raise ValueError('Invalid private device identity')
+        return Path(target)/('PC-'+identity[:12])
     def find_target(self,config):
         candidates=[]
         if config.get('directory'):candidates.append(Path(config['directory']))
@@ -216,10 +227,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_event_once ON events(trial_id,json_extract(
         if not self.config_path.exists():self.sync_info['state']='local-only';return
         config=json.loads(self.config_path.read_text('utf-8'));target=self.find_target(config)
         if target is None:self.sync_info['state']='waiting-for-drive-desktop';return
+        target=self.device_folder(target);target.mkdir(exist_ok=True)
         for item in folder.iterdir():
             if item.suffix not in ('.csv','.sqlite3'):continue
             temp=target/(item.name+'.uploading');shutil.copyfile(item,temp);os.replace(temp,target/item.name)
-        self.sync_info.update(state='written-to-drive-folder',mirrored_utc=utc())
+        self.sync_info.update(state='written-to-drive-folder',mirrored_utc=utc(),device_folder=str(target))
     def _loop(self):
         while not self.stop.is_set():
             self.wake.wait(5);self.wake.clear()
