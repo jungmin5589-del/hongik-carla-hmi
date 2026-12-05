@@ -1,6 +1,34 @@
 import unittest
 from vehicle_following import following_speed,imminent_contact,longitudinal,close_trial_following
 class FollowingTests(unittest.TestCase):
+ def test_column_slowdown_reaches_rear_trucks_in_the_same_control_cycle(self):
+  from vehicle_following import convoy_limits
+  ceiling,brake=convoy_limits([(0.,11.,4.234),(14.,11.,4.234),(28.,0.,4.234)])
+  self.assertAlmostEqual(ceiling,5.)
+  self.assertTrue(brake)
+  self.assertEqual(convoy_limits([(28.,0.,4.234),(0.,11.,4.234),(14.,11.,4.234)]),(ceiling,brake))
+ def test_stable_dense_column_keeps_moving_without_a_global_brake(self):
+  from vehicle_following import convoy_limits
+  ceiling,brake=convoy_limits([(0.,11.,4.234),(14.,11.,4.234),(28.,11.,4.234)])
+  self.assertAlmostEqual(ceiling,13.5);self.assertFalse(brake)
+  self.assertEqual(convoy_limits([]),(float('inf'),False))
+ def test_stopped_short_gap_does_not_lock_the_whole_column(self):
+  from vehicle_following import convoy_limits
+  self.assertEqual(convoy_limits([(0.,0.,4.234),(10.1,0.,4.234)]),(2.5,False))
+ def test_slow_rear_reentry_does_not_brake_trucks_already_ahead(self):
+  from vehicle_following import convoy_limits
+  members=[(0.,0.,4.234),(14.,11.,4.234),(28.,11.,4.234)]
+  self.assertEqual(convoy_limits(members,28.),(float('inf'),False))
+  self.assertEqual(convoy_limits(members,14.),(13.5,False))
+ def test_long_reentry_gap_does_not_command_a_sudden_stop_in_front(self):
+  from traffic_intro import convoy_speed
+  self.assertAlmostEqual(convoy_speed(14.,12.,65.,100.),13.7)
+  self.assertLessEqual(convoy_speed(5.,12.,65.,100.),5.)
+ def test_right_columns_have_one_steady_cruise_and_left_does_not_wait_for_tail(self):
+  from traffic_intro import large_vehicle_speed
+  from passing_traffic import paced_speed
+  self.assertEqual({large_vehicle_speed(lane,i,t) for lane in (1,2) for i in range(10) for t in (75,100,200,300)},{50.})
+  self.assertEqual(paced_speed(25.,8.,60.),25.)
  def test_one_meter_stimulus_tracks_a_moving_leader_without_forced_stop(self):
   for profile in ('congestion','night'):
    p=close_trial_following(profile)

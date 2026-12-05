@@ -46,6 +46,7 @@ from traffic_entry import entry_slot_clear
 from drowsy_driver import clear_lateral_target
 from ux_recording import driving_context
 from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step,close_trial_following,trial_stop_due
+from vehicle_following import convoy_limits
 
 ROOT = Path(__file__).resolve().parent
 PORT, RPC = 8774, 2026
@@ -758,6 +759,7 @@ class NativeBridge:
                     # A dense column anticipates its leading vehicles' bends
                     # together, rather than propagating a late braking wave.
                     truck_curve_caps={lane:min((curve_speed_limit(self.route,s,lane*self.route.width,52.) for s in positions.values()),default=52.) for lane,positions in truck_positions.items()}
+                    truck_members={lane:[(v['s'],current[v['actor'].id][0],v['extent'].x) for v in self.vehicles if v['actor'].id in positions and snapshot.frame>v.get('recycle_until_frame',-1)] for lane,positions in truck_positions.items()}
                     for j,item in enumerate(self.vehicles):
                         if item.get('staged_intro'):continue
                         if item['role']=='ambient':item['speed']=90.
@@ -810,7 +812,7 @@ class NativeBridge:
                         preview=(lambda ahead:sc.study.steering_offset(ahead,item['offset'])) if j==0 and getattr(sc,'study',None) else None
                         steer=steering(self.route,item['s'],item['offset'],tr,v,item['geometry'],offset_profile=preview)
                         item['steer']+=max(-dt*1.5,min(dt*1.5,steer-item['steer']))
-                        target_mps=item['speed']/3.6;emergency=False
+                        target_mps=item['speed']/3.6;emergency=False;bumper_gap=None;column_brake=False
                         # Every vehicle, including background traffic, follows a
                         # slower/standing leader rather than driving through it.
                         my_offset=current[actor.id][1]
@@ -821,15 +823,20 @@ class NativeBridge:
                             front_speed=current[ahead['actor'].id][0]
                             near_lead=j==0 and ahead['role']=='lead' and bool(close_parameters)
                             convoy=item['role']=='truck' and ahead['role']=='truck' and item['formation_lane']==ahead['formation_lane']
-                            follow_parameters=close_parameters if near_lead else dict(reaction=.1,minimum_gap=1.25) if convoy else {}
-                            target_mps=safe_following_speed(v,front_speed,bumper_gap,sc.desired_gap if j==0 else 2.5 if convoy else 5. if item['role']=='truck' else 6.,target_mps,**follow_parameters)
+                            follow_parameters=close_parameters if near_lead else dict(reaction=.2,minimum_gap=2.5) if convoy else {}
+                            target_mps=safe_following_speed(v,front_speed,bumper_gap,sc.desired_gap if j==0 else 5. if item['role']=='truck' else 6.,target_mps,**follow_parameters)
                             emergency=imminent_contact(v,front_speed,bumper_gap,minimum_gap=.4,horizon=.4) if near_lead else imminent_contact(v,front_speed,bumper_gap)
                         if item['role']=='truck' or (item['role']=='fast' and not (getattr(getattr(sc,'study',None),'action',None) in ('merge','pass') and getattr(getattr(sc,'study',None),'phase','idle') in ('applying','observing'))):
                             rear=[other for other in self.vehicles if other is not item and other['actor'].id in positions and 0<item['s']-other['s']<70.]
                             if rear:
                                 follower=max(rear,key=lambda other:other['s'])
                                 target_mps=convoy_speed(target_mps,current[follower['actor'].id][0],item['s']-follower['s'],elapsed) if item['role']=='truck' else paced_speed(target_mps,current[follower['actor'].id][0],item['s']-follower['s'])
+                        if item['role']=='truck' and self.profile=='congestion':
+                            ceiling,column_brake=convoy_limits(truck_members[item['formation_lane']],item['s'])
+                            target_mps=min(target_mps,ceiling)
+                            emergency=emergency or column_brake
                         throttle,brake,item['command_speed']=longitudinal(v,target_mps,item.get('command_speed',v),dt,emergency,driving)
+                        traffic_alignment[-1].update(control_target_kph=round(target_mps*3.6,2),following_gap_m=round(bumper_gap,3) if bumper_gap is not None else None,brake=round(brake,3),column_brake=column_brake)
                         if item['role']=='truck' and brake==0.:throttle=min(.9,throttle*1.3)
                         controls.append(carla.command.ApplyVehicleControl(actor.id,carla.VehicleControl(
                             throttle=throttle,brake=brake,steer=item['steer'],hand_brake=not driving and v<.2)))

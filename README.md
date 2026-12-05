@@ -1,6 +1,6 @@
 # 홍익이 · 실험실 최종 UX 실험
 
-**2026-12-05 · `20261205-lab-final-v15` · CARLA 0.9.16 · 모션 OFF**
+**2026-12-05 · `20261205-lab-final-v16` · CARLA 0.9.16 · 모션 OFF**
 
 - 최종 실행 브랜치: [`codex/lab-final-20261205`](https://github.com/jungmin5589-del/hongik-carla-hmi/tree/codex/lab-final-20261205)
 - [실험실 전달·설치·진행 안내](docs/LAB-FINAL-20261205-KO.md)
@@ -18,3 +18,5 @@ PC별 DB는 내부 디스크에 보관하고, 설정된 비공개 Drive에는 PC
 주행 수정은 노트북의 실제 CARLA에서 확인했지만, 전체 조건·입력·언어 조합과 연구실 6축을 모두 검증한 것은 아닙니다. 64번은 물리 모션을 켜지 않습니다. 기존 6축 프로파일은 현장 담당자와 별도로 검증합니다.
 
 이전 안내는 [보관본](docs/README-ARCHIVE-BEFORE-FINAL-20261205.md)에 있습니다.
+
+정체 행렬의 접촉·3차로 합류 지연 수정과 확인 범위: [수정 기록](docs/CONGESTION-COLUMN-BRAKING-20261205-KO.md), [검증 범위](docs/LAB-FINAL-VALIDATION-20261205-KO.md).

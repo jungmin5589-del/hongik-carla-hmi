@@ -3,7 +3,9 @@
 
 def paced_speed(preferred,rear_speed,centre_gap):
     # Front braking still wins. Rear pacing must not demand an abrupt stop.
-    correction=max(-2.,min(2.,.15*(22.-centre_gap)))
+    # The fast lane must not brake just to wait for a distant rear car.
+    if centre_gap>35.:return preferred
+    correction=max(0.,min(2.,.15*(22.-centre_gap)))
     return min(preferred,max(0.,rear_speed+1.5+correction))
 
 def advance_passing(distance,ego_distance,speed_kph,sim_dt,count,spacing=13.,rear=80.):

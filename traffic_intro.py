@@ -68,12 +68,15 @@ def large_vehicle_positions(lane):
  return tuple(-45.+i*14.+(7. if lane==2 else 0.) for i in range(10))
 
 def large_vehicle_speed(lane,index,elapsed):
- import math
- return blend(90.,49.+(lane-1)*2.+.8*math.sin(elapsed*.17+index),elapsed,60.,75.)
+ # Both columns share a steady cruise, independent of chassis/index.
+ return blend(90.,50.,elapsed,60.,75.)
 
 
 def convoy_speed(preferred,rear_speed,rear_center_gap,elapsed):
  # Preserve normal acceleration during the intro. Once the wall forms, a
  # faster leader also waits for its follower instead of opening a large slot.
- cap=max(0.,rear_speed+2.5+2.*(15.5-rear_center_gap))
+ # A rear re-entry can leave a long temporary gap. Its spacing correction
+ # must never order the front truck to stop suddenly and start a brake wave.
+ correction=max(-.8,min(.8,.15*(15.5-rear_center_gap)))
+ cap=max(0.,rear_speed+2.5+correction)
  return min(preferred,blend(preferred,cap,elapsed,60.,75.))

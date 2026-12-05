@@ -1,6 +1,29 @@
 """Small scalar controls; distances are bumper gaps and speeds are m/s."""
 import math
 
+
+def convoy_limits(members,distance=None):
+    """Share a column's measured slowdown before a short-gap brake wave arrives.
+
+    Members are (unwrapped route distance, measured m/s, half length).
+    This only caps speed or requests braking; it never accelerates through a
+    local following limit, changes physics, or suppresses collision sensing.
+    """
+    if not members:return float('inf'),False
+    ordered=sorted(m for m in members if distance is None or m[0]>=distance)
+    if not ordered:return float('inf'),False
+    # Information travels backwards from the obstruction. A slow rear re-entry
+    # must not brake vehicles ahead of it or prevent their physical arrival.
+    ceiling=min((max(0.,v)+2.5*i for i,(_,v,_) in enumerate(ordered) if i),default=float('inf'))
+    brake=False
+    for rear,front in zip(ordered,ordered[1:]):
+        gap=front[0]-rear[0]-rear[2]-front[2]
+        # At rest the front must be able to pull away and restore a short gap.
+        # Local following still holds the rear vehicle until that space opens.
+        if rear[1]>.5 and imminent_contact(rear[1],front[1],gap,minimum_gap=3.,horizon=2.5):
+            brake=True
+    return ceiling,brake
+
 def following_speed(speed,leader_speed,gap,desired_gap=7.,preferred=25.,reaction=.35,minimum_gap=2.5):
     if gap<=minimum_gap:return 0.
     gap=max(0.,gap);leader_speed=max(0.,leader_speed);speed=max(0.,speed)
