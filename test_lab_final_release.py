@@ -35,7 +35,7 @@ class FinalReleaseTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'checksum'):apply(self.package,self.target)
   self.assertEqual((self.target/'live/native_carla.py').read_bytes(),b'old\r\n')
  def test_private_motion_escape_and_duplicate_paths_are_denied(self):
-  for name in ('live/lab.local.json','live/settings/lab-shared.json','data-server-py/collector/collector.py','live/data-server-py/collector/collector.py','live/motion_link.py','live/research.sqlite3','live/../native_carla.py','../outside.py','cache/music/song.mp3'):
+  for name in ('live/','live/lab.local.json','live/settings/lab-shared.json','data-server-py/collector/collector.py','live/data-server-py/collector/collector.py','live/motion_link.py','live/research.sqlite3','live/../native_carla.py','../outside.py','cache/music/song.mp3'):
    self.assertFalse(permitted(name),name)
   self.manifest['files']*=2;self.save()
   with self.assertRaisesRegex(ValueError,'duplicate'):apply(self.package,self.target,True)

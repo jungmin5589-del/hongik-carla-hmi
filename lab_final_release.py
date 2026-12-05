@@ -14,7 +14,7 @@ def permitted(name):
     from apply_team_update import approved
     p=PurePosixPath(name)
     return bool(name and '\\' not in name and ':' not in name and not p.is_absolute() and '..' not in p.parts
-                and not PROTECTED.intersection(p.parts) and (name in TOP or approved(name)))
+                and not PROTECTED.intersection(p.parts) and (name in TOP or (len(p.parts)>1 and approved(name))))
 
 def plan(package,target):
     package,target=Path(package).resolve(),Path(target).resolve()
