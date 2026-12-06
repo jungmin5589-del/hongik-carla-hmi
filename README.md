@@ -1,6 +1,6 @@
 # 홍익이 · 실험실 최종 UX 실험
 
-**2026-12-06 · `20261206-lab-final-v17` · CARLA 0.9.16 · 모션 OFF**
+**2026-12-06 · `20261206-lab-final-v18` · CARLA 0.9.16 · 모션 OFF**
 
 - 최종 실행 브랜치: [`codex/lab-final-20261205`](https://github.com/jungmin5589-del/hongik-carla-hmi/tree/codex/lab-final-20261205)
 - [실험실 전달·설치·진행 안내](docs/LAB-FINAL-20261205-KO.md)

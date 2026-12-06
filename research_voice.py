@@ -47,6 +47,7 @@ INTENT_LINES={
  'intent_stop':('앞의 물체와 거리를 두고 멈출게요.','I will stop before the object ahead.','我会在前方物体前保持距离停车。'),
  'intent_inspect':('차량과 주변 상태를 보여드릴게요.','I will show the vehicle and surroundings.','我会显示车辆和周围的状态。'),
  'intent_slow':('속도를 서서히 낮출게요.','I will gradually slow down.','我会逐渐降低车速。'),
+ 'intent_highbeam':('상향등을 두 번 점멸할게요.','I’ll flash the high beams twice.','我会闪两次远光灯。'),
  'intent_horn':('경적을 울려 앞차 반응을 살필게요.','I will sound the horn and check the response.','我会鸣笛并观察前车反应。'),
  'intent_announce':('스피커로 먼저 건너시라고 알릴게요.','I will use the speaker to invite them to cross.','我会通过扬声器示意行人先过街。'),
  'intent_creep':('보행자가 지나간 뒤 천천히 갈게요.','I will proceed slowly after the pedestrian clears.','行人通过后，我会缓慢前进。'),
@@ -57,7 +58,7 @@ INTENT_LINES={
 LINES.update(INTENT_LINES)
 INTENT_ACTIONS={'notify':'intent_notify','lateral':'intent_gap','widen':'intent_gap','merge':'intent_left','pass':'intent_left',
  'safe_stop':'intent_safe_stop','end_ride':'intent_end_ride','stop':'intent_stop','inspect':'intent_inspect',
- 'slow':'intent_slow','horn':'intent_horn','announce':'intent_announce','creep':'intent_creep',
+ 'slow':'intent_slow','horn':'intent_horn','highbeam':'intent_highbeam','announce':'intent_announce','creep':'intent_creep',
  'support':'intent_support','relocate':'intent_relocate','avoid':'intent_avoid','delegate':'intent_avoid','maintain':'intent_maintain'}
 
 def intent_delay(action,lang='ko'):

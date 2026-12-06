@@ -23,7 +23,7 @@ def request(b,body):
    sc.log('experiment_free_request',client_event=dict(transcript=text,input_source=source,choice='study_'+action if action else 'unsupported'))
    if action:sc.log('navigation_study_choice',client_event=dict(input_source=source,transcript=text,choice='study_'+action))
   if not action:return dict(supported=False,message='현재 구현된 대응으로 확실하게 해석하지 못했어요. 요청을 구체적으로 말하거나 문구를 선택해 주세요.')
-  if not body.get('execute'):return dict(supported=True,action=action,message={'explain':'지금 상황과 차량의 대응을 설명할게요.','notify':'상황 변화를 확인해 알려드릴게요.','widen':'앞차와 간격을 넓힐게요.','merge':'안전한 틈이 생기면 왼쪽 차로로 이동할게요.','pass':'안전한 공간에서 앞차를 지나갈게요.','horn':'앞차에 경적을 한 번 울릴게요.','maintain':'현재 주행을 유지할게요.'}[action])
+  if not body.get('execute'):return dict(supported=True,action=action,message={'explain':'지금 상황과 차량의 대응을 설명할게요.','notify':'상황 변화를 확인해 알려드릴게요.','widen':'앞차와 간격을 넓힐게요.','merge':'안전한 틈이 생기면 왼쪽 차로로 이동할게요.','pass':'안전한 공간에서 앞차를 지나갈게요.','highbeam':'상향등을 두 번 점멸할게요.','horn':'앞차에 경적을 한 번 울릴게요.','maintain':'현재 주행을 유지할게요.'}[action])
   if not sc.onset:raise ValueError('현재는 정상 주행 중이에요. 상황 발생 후 요청해 주세요.')
   result=study.schedule(action,sc.session,direct=True)
   sc.log('navigation_execution_confirmed',action=action,client_event=dict(input_source=source,transcript=text))

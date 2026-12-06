@@ -487,9 +487,10 @@ if(document.readyState==='complete')install();else window.addEventListener('load
 'use strict';
 const $=id=>document.getElementById(id),body=document.body;
 let data=null,lastPhase='',lastAction='',ringTotal=0,requested='';
-const NAMES={horn:'경적',widen:'거리 넓히기',distance:'거리 넓히기',merge:'1차로 진입',pass:'앞지르기',notify:'알림',safe_stop:'갓길 정차',end_ride:'근처에서 내리기',slow:'더 천천히 가기',inspect:'주변 보기',maintain:'그냥 두기',fixed_help:'도움 요청',fixed_stop:'정차 요청',support:'도움 요청'};
+const NAMES={highbeam:'상향등',horn:'경적',widen:'거리 넓히기',distance:'거리 넓히기',merge:'1차로 진입',pass:'앞지르기',notify:'알림',safe_stop:'갓길 정차',end_ride:'근처에서 내리기',slow:'더 천천히 가기',inspect:'주변 보기',maintain:'그냥 두기',fixed_help:'도움 요청',fixed_stop:'정차 요청',support:'도움 요청'};
 window.HongikRequestName=a=>NAMES[String(a||'').replace(/^study_/,'')]||'';
 const EFFECT={
+ highbeam:()=>'상향등 두 번 점멸',
  horn:p=>p==='congestion'?'약 2초 경적, 속도와 차로는 그대로':'약 1초 경적, 속도와 차로는 그대로',
  widen:p=>p==='night'?'약 10초 동안 감속, 간격 28m까지':'약 10초 동안 감속해 간격을 넓힘',
  distance:()=>'약 10초 동안 감속해 간격을 넓힘',
@@ -565,6 +566,7 @@ function drawPreview(fig,key,profile){
  let art='',text='';
  if(key==='widen'||key==='distance'||key==='slow'){art=car(40,49,'#26354c')+car(150,49,'#9aa6b8')+car(230,49,'#9aa6b8',true)+arrow(196,60,226,60);text='앞차와 간격이 늘어나요'}
  else if(key==='merge'||key==='pass'){art=car(40,49,'#26354c')+car(130,49,'#9aa6b8')+car(200,9,'#26354c',true)+`<path d="M86 60 C120 60 150 20 196 20" stroke="#3e6ae1" stroke-width="2.5" fill="none" marker-end="url(#pv-arrow)"/>`;text=key==='pass'?'왼쪽 차로로 앞질러 가요':'틈이 나면 왼쪽 차로로 들어가요'}
+ else if(key==='highbeam'){art=car(40,49,'#26354c')+car(170,49,'#9aa6b8')+'<path d="M98 58l51-12 M98 61h51 M98 64l51 12" stroke="#3e6ae1" stroke-width="3" fill="none"/>';text='상향등 두 번 점멸'}
  else if(key==='horn'){art=car(40,49,'#26354c')+car(170,49,'#9aa6b8')+'<path d="M96 48 q10 12 0 24 M108 42 q16 18 0 36 M120 36 q22 24 0 48" stroke="#3e6ae1" stroke-width="2.5" fill="none"/>';text='경적만 울리고 속도와 차로는 그대로'}
  else if(key==='safe_stop'||key==='fixed_stop'||key==='end_ride'){art=car(40,49,'#26354c')+car(210,89,'#26354c',true)+`<path d="M86 60 C140 60 160 100 206 100" stroke="#3e6ae1" stroke-width="2.5" fill="none" marker-end="url(#pv-arrow)"/>`+'<line x1="0" y1="118" x2="320" y2="118" stroke="#9aa6b8"/>';text='오른쪽으로 빠져 천천히 멈춰요'}
  else if(key==='notify'){art=car(40,49,'#26354c')+car(170,49,'#9aa6b8')+'<circle cx="250" cy="60" r="16" fill="none" stroke="#3e6ae1" stroke-width="2.5"/><path d="M250 52v10M250 67v1" stroke="#3e6ae1" stroke-width="3" stroke-linecap="round"/>';text='차는 그대로, 변화가 생기면 알려 줘요'}

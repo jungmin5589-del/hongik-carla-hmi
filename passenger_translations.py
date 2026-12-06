@@ -1,5 +1,11 @@
 """Passenger-facing copy shared by the English and Simplified Chinese catalogs."""
-ROWS = '''어떤 상황이라고 이해했나요?|What did you think was happening?|您认为当时发生了什么？
+ROWS = '''상향등을 두 번 깜빡여 줘|Flash the high beams twice|闪两次远光灯
+상향등 두 번 점멸|Two high-beam flashes|远光灯闪两次
+앞차에 상향등을 두 번 점멸한 뒤 회차를 종료해요.|Flash the high beams twice at the vehicle ahead, then end this drive.|向前车闪两次远光灯，然后结束本轮。
+앞차에 상향등을 두 번 점멸하고 있어요.|Flashing the high beams twice at the vehicle ahead.|正在向前车闪两次远光灯。
+상향등을 두 번 점멸하고 주행을 종료했어요.|The high beams flashed twice. This drive has ended.|远光灯已闪两次，本轮行驶已结束。
+상향등|High beams|远光灯
+어떤 상황이라고 이해했나요?|What did you think was happening?|您认为当时发生了什么？
 주행 중 어떤 감정이 들었나요?|How did you feel during the drive?|行驶过程中您有什么感受？
 차량에 어떤 대응을 요청하고 싶었나요?|What did you want the vehicle to do?|您希望车辆采取什么行动？
 얼마나 불안했나요?|How anxious did you feel?|您当时有多不安？

@@ -3,7 +3,7 @@ import argparse,hashlib,json,shutil,socket,subprocess,sys,uuid,zipfile
 from pathlib import Path,PurePosixPath
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))  # The portable interpreter excludes script directories.
-NAME='Hongik-Lab-Final-20261206-v17'
+NAME='Hongik-Lab-Final-20261206-v18'
 BRANCH='codex/lab-final-20261205'
 TOP={'00_START_EXPERIMENT.bat','01_CHECK_SETUP.bat','02_OPEN_RECORDS.bat','03_LAB_GUIDE.html'}
 PROTECTED={'data-server-py','motion_link.py','62_START_MOTION_PROFILE.bat','START_MOTION_PROFILE.bat','settings','lab.local.json'}
