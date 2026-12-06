@@ -673,7 +673,7 @@ function update(d){
  body.dataset.profile=d.nurec?.profile||'';
  const complete=d.nurec?.scenario?.completed,m=d.route?.remaining_m,v=Number(d.nurec?.speed_kph)||0;
  const min=m>0?Math.max(1,Math.round(m/((v>=5?v:30)/3.6)/60)):null;
- eta.textContent=complete?'도착':min?'도착 예정 시각 '+hhmm(new Date(Date.now()+min*60000)):'';
+ eta.textContent=complete?(d.route?.arrived===true?'도착':'주행 종료'):min?'도착 예정 시각 '+hhmm(new Date(Date.now()+min*60000)):'';
  const active=Boolean(ev?.active)&&!off&&!complete,dialogOpen=!$('research-dialog')?.hidden;
  card.hidden=!active;
  if(active){$('sc-title').textContent=ev.title||'';setSub($('sc-body'),ev.situation||ev.description||'');$('sc-open').hidden=dialogOpen}
