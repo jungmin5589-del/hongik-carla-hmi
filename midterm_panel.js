@@ -191,7 +191,10 @@ function render(){
  }
  $('research-maintain').hidden=!showOptions;
  const held=event.study?.phase==='queued'&&!countdown?'study_'+event.study.action:'';
- for(const b of $('research-options').children){b.toggleAttribute('data-counting',Boolean(countdown)&&b.dataset.action===countdown.option.action);b.toggleAttribute('data-held',b.dataset.action===held);b.dataset.left=countdown&&b.dataset.action===countdown.option.action?countdown.left:''}
+ for(const b of $('research-options').children){const counting=Boolean(countdown)&&b.dataset.action===countdown.option.action;
+  // The ring animation starts when data-counting appears; a negative delay lines it up with the timer start.
+  if(counting&&!b.hasAttribute('data-counting'))b.style.setProperty('--ring-delay',-Math.max(0,performance.now()-countdown.started)/1000+'s');
+  b.toggleAttribute('data-counting',counting);b.toggleAttribute('data-held',b.dataset.action===held);b.dataset.left=countdown&&b.dataset.action===countdown.option.action?countdown.left:''}
  document.body.classList.toggle('option-held',Boolean(held)&&(event.options||[]).some(o=>o.action===held));
  $('choice-countdown').hidden=!countdown;document.body.classList.toggle('counting',Boolean(countdown));if(countdown)$('cc-num').textContent=countdown.left;
  const study=event.study||{};
@@ -266,9 +269,9 @@ async function choose(option){
 const COUNTDOWN_S=3;
 function stopCountdown(){if(!countdown)return;clearTimeout(countdown.timer);countdown=null;if(phase==='countdown')phase='options'}
 function startCountdown(option,token){
- phase='countdown';countdown={option,left:COUNTDOWN_S,timer:0};
+ phase='countdown';countdown={option,left:COUNTDOWN_S,timer:0,started:performance.now()};
  const bar=$('choice-countdown').querySelector('.cc-bar');bar.style.animation='none';void bar.offsetWidth;bar.style.animation='';
- const tick=()=>{if(!countdown||!isCurrent(token))return;countdown.left--;if(countdown.left>0){render();countdown.timer=setTimeout(tick,1000);return}
+ const tick=()=>{if(!countdown||!isCurrent(token))return;countdown.left--;if(countdown.left>0){render();countdown.timer=setTimeout(tick,countdown.started+(COUNTDOWN_S-countdown.left+1)*1000-performance.now());return}
   countdown=null;phase='confirm';render();execute()};
  countdown.timer=setTimeout(tick,1000);render();
 }
