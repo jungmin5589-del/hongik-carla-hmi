@@ -1029,6 +1029,7 @@ def handler(bridge):
                 if path=='/':self.send(native_home_html(),'text/html; charset=utf-8')
                 elif path=='/lab':self.send((ROOT/'lab_start.html').read_bytes(),'text/html; charset=utf-8')
                 elif path=='/experiment':self.send((ROOT/'experiment.html').read_bytes(),'text/html; charset=utf-8')
+                elif path=='/select':self.send((ROOT/'scenario_select.html').read_bytes(),'text/html; charset=utf-8')
                 elif path=='/survey-ui.js':self.send((ROOT/'survey_ui.js').read_bytes(),'application/javascript; charset=utf-8')
                 elif path=='/api/survey':
                     from survey_store import current

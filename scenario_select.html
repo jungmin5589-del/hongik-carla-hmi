@@ -1,0 +1,58 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실험 시나리오 선택</title>
+<style>
+@font-face{font-family:Pretendard;src:url('/vendor/PretendardVariable.woff2') format('woff2');font-weight:100 900;font-display:swap}
+/* Same rules as the final tab screens: Pretendard, #1d1d1f / #6e6e73 text, #0071e3 primary, #c5c5c5 inactive,
+ * white cards with the .8px #dce3ee line and 14px corners. var(--px) is one Figma px at 2048 x 1111. */
+:root{--px:min(calc(100vw / 2048),calc(100vh / 1111));--text:1;
+ --fs-title:calc(36*var(--px)*var(--text));--fs-sub:calc(24*var(--px)*var(--text));--fs-field:calc(24*var(--px)*var(--text));--fs-btn:calc(24*var(--px)*var(--text));
+ --block-w:calc(1268*var(--px));--card-h:calc(106*var(--px));--card-r:calc(14*var(--px));--btn-h:calc(55*var(--px));--btn-r:calc(27.5*var(--px));--gap:calc(46*var(--px));
+ --ink:#1d1d1f;--sub:#6e6e73;--muted:#86868b;--primary:#0071e3;--off:#c5c5c5;--line:#dce3ee;--bg:#f3f3f3}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Pretendard,Arial,sans-serif;display:flex;align-items:center;justify-content:center;overflow:hidden}
+main{width:var(--block-w);display:flex;flex-direction:column}
+h1{margin:0;font-size:var(--fs-title);font-weight:700;line-height:normal;letter-spacing:calc(-.72*var(--px))}
+.sub{margin:calc(12*var(--px)) 0 0;font-size:var(--fs-sub);font-weight:500;line-height:normal;letter-spacing:calc(-.48*var(--px));color:var(--sub)}
+.card{display:flex;align-items:center;justify-content:space-between;gap:calc(24*var(--px));height:var(--card-h);padding:0 calc(26*var(--px)) 0 calc(40*var(--px));background:#fff;border:.8px solid var(--line);border-radius:var(--card-r)}
+form.card{margin-top:calc(85*var(--px))}
+input{flex:1;min-width:0;height:100%;border:0;outline:none;background:none;color:var(--ink);font:500 var(--fs-field)/normal Pretendard,Arial,sans-serif;letter-spacing:calc(-.48*var(--px))}
+input::placeholder{color:var(--muted)}
+button{flex:none;height:var(--btn-h);min-width:calc(147*var(--px));padding:0 calc(28*var(--px));border:0;border-radius:var(--btn-r);background:var(--primary);color:#fff;font:600 var(--fs-btn)/normal Pretendard,Arial,sans-serif;letter-spacing:calc(-.48*var(--px));cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:disabled{background:var(--off);cursor:default}
+button:focus-visible,input:focus-visible{outline:3px solid #91aaff;outline-offset:3px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap) var(--gap);margin-top:calc(55*var(--px))}
+.grid .card{height:calc(109*var(--px))}
+.grid .card span{font-size:var(--fs-field);font-weight:500;letter-spacing:calc(-.48*var(--px))}
+#status{min-height:calc(30*var(--px));margin:calc(28*var(--px)) 0 0;font-size:calc(20*var(--px)*var(--text));font-weight:500;color:var(--sub)}
+</style></head><body>
+<main>
+ <h1>실험 시나리오 선택</h1>
+ <p class="sub">실험 진행자의 안내에 따라 시나리오를 선택하여 실험을 시작해주세요.</p>
+ <form class="card" id="participant" autocomplete="off"><label for="pid" hidden>참가자 번호</label><input id="pid" maxlength="80" placeholder="참가자 번호를 입력해주세요."><button type="submit" id="pid-done" disabled>입력 완료</button></form>
+ <div class="grid" role="group" aria-label="주행 실험">
+  <div class="card"><span>주행 실험 A</span><button type="button" data-run="A" disabled>시작하기</button></div>
+  <div class="card"><span>주행 실험 B</span><button type="button" data-run="B" disabled>시작하기</button></div>
+  <div class="card"><span>주행 실험 C</span><button type="button" data-run="C" disabled>시작하기</button></div>
+  <div class="card"><span>주행 실험 D</span><button type="button" data-run="D" disabled>시작하기</button></div>
+ </div>
+ <p id="status" role="status"></p>
+</main>
+<script>
+// A to D only show letters; they map to the experiment trials (index in study.experiment.trials):
+// A = S1 congestion, AI off (1)  B = S2 night, AI off (3)  C = S1 congestion, AI on (2)  D = S2 night, AI on (4)
+const RUNS={A:1,B:3,C:2,D:4};
+const $=id=>document.getElementById(id),starts=[...document.querySelectorAll('[data-run]')];
+let registered='',busy=false;
+async function post(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok||d.error)throw Error(d.error);return d}
+function sync(){const v=$('pid').value.trim();$('pid-done').disabled=busy||!v||v===registered;for(const b of starts)b.disabled=busy||!registered||v!==registered}
+$('pid').addEventListener('input',sync);
+$('participant').onsubmit=async e=>{e.preventDefault();const name=$('pid').value.trim();if(!name||busy)return;busy=true;sync();
+ try{const c=await(await fetch('/api/participant/current')).json();if(c.participant?.name!==name)await post('/api/participant',{name});registered=name;$('status').textContent=''}
+ catch(err){$('status').textContent=err.message}finally{busy=false;sync()}};
+for(const b of starts)b.onclick=async()=>{if(busy||!registered)return;busy=true;sync();
+ try{await post('/api/select',{experiment_index:RUNS[b.dataset.run],option_order:0,open_navigation:false});location.assign('/navigation')}
+ catch(err){$('status').textContent=err.message;busy=false;sync()}};
+fetch('/api/participant/current').then(r=>r.json()).then(c=>{const n=c.participant?.name;if(n&&!$('pid').value){$('pid').value=n;registered=n;sync()}}).catch(()=>{});
+sync();
+</script>
+</body></html>
