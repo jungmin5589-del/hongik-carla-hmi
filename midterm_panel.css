@@ -851,3 +851,11 @@ body.passenger-mode.docked #research-countdown #research-countdown-number:not(#_
 body.passenger-mode.docked #research-countdown>p#research-countdown-unit:not(#_a):not(#_b):not(#_c){font-size:var(--rp-fs-body)!important;font-weight:700!important;letter-spacing:-1px!important;color:#606067!important}
 body.passenger-mode.docked #research-countdown #countdown-bar:not(#_a):not(#_b):not(#_c){height:calc(7*var(--px))!important;margin:calc(28*var(--px)) 0 var(--pop-gap-body)!important}
 body.passenger-mode.docked #stop-confirm button:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-pending-cancel:not(#_a):not(#_b):not(#_c){height:var(--keep-h)!important;min-height:0!important;padding:0!important;border-radius:var(--card-r)!important;font-size:var(--rp-fs-keep)!important;font-weight:800!important;line-height:normal!important;letter-spacing:0!important}
+
+/* End of trial: black 50% dim over the whole screen, one blue 설문하기 button in the middle.
+ * Blue, corner and weight follow the final 출발 button; height is 1.2 x 그냥 둘게요. */
+#survey-gate[hidden]{display:none!important}
+#survey-gate{position:fixed;inset:0;z-index:2147482500;display:grid;place-items:center;background:rgba(0,0,0,.5)}
+body.passenger-mode.docked #survey-gate-go{width:calc(420*var(--px));height:calc(var(--keep-h)*1.2);border:0;border-radius:calc(16*var(--px));background:#0071e3;color:#fff;font:700 var(--rp-fs-ready-row)/normal Pretendard,Arial,sans-serif;cursor:pointer;box-shadow:none}
+body.passenger-mode.docked #survey-gate-go:active{transform:scale(.98)}
+body.passenger-mode.docked #survey-gate-go:focus-visible{outline:3px solid #91aaff;outline-offset:4px}

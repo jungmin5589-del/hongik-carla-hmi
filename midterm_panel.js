@@ -585,8 +585,11 @@ let data=null;
 const hhmm=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
 const header=document.querySelector('header');
 const now=document.createElement('strong');now.id='hdr-now';const eta=document.createElement('strong');eta.id='hdr-eta';const postTitle=document.createElement('strong');postTitle.id='hdr-post';postTitle.textContent='주행 후 설문';header?.append(now,eta,postTitle);
-// After the drive the result stays on the drive screen; the operator presses Enter to hand over to the survey screen.
-document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing||e.repeat)return;if(e.target.closest?.('input,textarea,select,dialog'))return;if($('research-ending')?.hidden||body.classList.contains('post-drive'))return;e.preventDefault();body.classList.add('post-drive')});
+// When the trial has fully ended (scenario.completed, after the 20 s observation and the stop) the whole screen
+// dims and one 설문하기 button opens this trial's survey. The operator's Enter does the same.
+const surveyGate=document.createElement('div');surveyGate.id='survey-gate';surveyGate.hidden=true;surveyGate.innerHTML='<button type="button" id="survey-gate-go">설문하기</button>';document.body.append(surveyGate);
+$('survey-gate-go').onclick=()=>{surveyGate.hidden=true;$('survey-reopen')?.click()};
+document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing||e.repeat)return;if(e.target.closest?.('input,textarea,select,dialog'))return;if(surveyGate.hidden)return;e.preventDefault();$('survey-gate-go').click()});
 const card=document.createElement('section');card.id='situation-card';card.hidden=true;card.setAttribute('aria-live','polite');
 card.innerHTML='<div class="sc-top"><small id="sc-title"></small><button type="button" id="sc-open">가능한 액션 보기</button></div><p id="sc-body" class="ko-subtitle"></p>';
 document.querySelector('.visualization')?.append(card);card.addEventListener('animationend',()=>window.KoType?.refresh?.());
@@ -672,6 +675,7 @@ function update(d){
  $('pane-open').hidden=!(active||running)||dialogOpen;
  pane.dataset.covered=String(dialogOpen||waiting||ending||survey);
  if(survey)body.classList.add('post-drive');else if(!ending)body.classList.remove('post-drive');
+ {const s=window.HongikSurvey?.state?.(),gate=$('survey-gate');if(gate)gate.hidden=!(complete===true&&s?.ready&&!s.open)}
  const lane=$('lane');if(lane&&lane.innerHTML.includes('왼쪽부터'))lane.innerHTML=lane.innerHTML.replace(' · 왼쪽부터','');
  // After a choice runs (applying, 20 s observation, stopping) the pane shows the final 2008:6506 layout.
  const dlg=$('research-dialog'),progress=dialogOpen&&!off&&['applying','observing','stopping'].includes(st);
