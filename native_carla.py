@@ -46,6 +46,7 @@ from traffic_entry import entry_slot_clear
 from drowsy_driver import clear_lateral_target
 from ux_recording import driving_context
 from vehicle_following import following_speed as safe_following_speed,imminent_contact,longitudinal,driving_step,close_trial_following,trial_stop_due
+import vehicle_following
 from vehicle_following import convoy_limits
 
 ROOT = Path(__file__).resolve().parent
@@ -294,7 +295,7 @@ class NativeNavigation(NavigationAdapter):
                                  scenario={'congestion':1,'night':2,'fog':3}[profile],
                                  navigation=dict(id=sc['session']+'-weaving',status='monitoring',map_label=PROFILES[profile],
                                                  title=title,body=voice['text'],research_event=event)),
-                    nurec=dict(b.state,scenario=sc),renderer='CARLA RGB')
+                    nurec=dict(b.state,scenario=sc,rig_speaker=time.monotonic()-getattr(b,'rig_speaker_seen',float('-inf'))<2.),renderer='CARLA RGB')
 
 
 class NativeBridge:
@@ -303,6 +304,7 @@ class NativeBridge:
         self.jpeg=None;self.frame_id=0;self.images=queue.Queue(maxsize=1);self.fleet_sensors=[]
         from lab_settings import enabled
         self.state=dict(kind='hongik-native-carla',phase='choose',renderer_backend='carla',error=None,lab_rig=enabled(),
+                        balanced_cameras=os.environ.get('HONGIK_LAB_BALANCED_CAMERAS')=='1',
                         mode='paused',quality=quality,width=SIZES[quality][0],height=SIZES[quality][1],
                         speed_kph=0,frames=0,frame=0,target_fps=30,measured_fps=0)
         self.state['runtime_revision']=REVISION
@@ -483,10 +485,10 @@ class NativeBridge:
                 last=min((v for v in self.vehicles if v['role']=='fast'),key=lambda v:v['s'])
                 self.passing_release=PassingRelease(last['actor'].id,front=FAST_FRONT,rear=FAST_REAR,batch=0,headways=FAST_HEADWAYS,slot_clearance=17.)
                 # Ordinary traffic alone is visible during the first minute.
-                self.spawn('vehicle.audi.a2',self.ego_s+95.,-self.route.width,'ambient',90.,color='148,153,160')
-                self.spawn('vehicle.tesla.model3',self.ego_s+145.,2*self.route.width,'ambient',90.,color='212,215,220')
+                self.spawn('vehicle.audi.a2',self.ego_s+17.5,-self.route.width,'ambient',90.,color='148,153,160')
+                self.spawn('vehicle.tesla.model3',self.ego_s+102.,2*self.route.width,'ambient',90.,color='212,215,220')
             elif profile=='night' and not (setting and setting['practice']):
-                for i,(relative,lane) in enumerate(((105.,-1),(-90.,-1),(185.,-1),(-180.,-1))):
+                for i,(relative,lane) in enumerate(((32.,-1),(-35.,-1),(120.,-1),(-135.,-1))):
                     item=self.spawn('vehicle.audi.a2' if i%2 else 'vehicle.tesla.model3',self.ego_s+relative,lane*self.route.width,'background',51.+i%3*4.,color=('158,163,171','62,70,81')[i%2])
                     item['passing_flow']=True;item['flow_index']=i
             weather=carla.WeatherParameters(cloudiness=15,precipitation=0,sun_altitude_angle=sun_altitude(profile),
@@ -704,6 +706,9 @@ class NativeBridge:
                     experiment=getattr(self,'experiment_spec',None)
                     practice=bool(experiment and experiment['practice'])
                     close_parameters=close_trial_following(self.profile,practice)
+                    s1_ego=self.profile=='congestion' and not practice
+                    damping=dict(closing_gain=vehicle_following.EGO_CLOSING_GAIN,
+                                 closing_deadband=vehicle_following.EGO_CLOSING_DEADBAND) if s1_ego else {}
                     if self.profile in ('congestion','night'):
                         lead['speed'],requested_offset=lead_targets(self.profile,elapsed,practice,elapsed<sc.settle_until)
                         if self.profile=='night':
@@ -724,7 +729,7 @@ class NativeBridge:
                         if not practice and getattr(getattr(sc,'study',None),'phase','idle')=='idle' and not getattr(getattr(sc,'study',None),'action',None):
                             sc.desired_gap=following_gap(self.profile,elapsed)
                     lead_speed=snapshot.find(lead['actor'].id).get_velocity().length()*3.6
-                    ego['speed']=safe_following_speed(speed/3.6,lead_speed/3.6,gap,sc.desired_gap,cruise_speed(self.profile,practice)/3.6,**close_parameters)*3.6
+                    ego['speed']=safe_following_speed(speed/3.6,lead_speed/3.6,gap,sc.desired_gap,cruise_speed(self.profile,practice)/3.6,**close_parameters,**damping)*3.6
                     if trial_stop_due(elapsed,sc.outcome.phase,getattr(getattr(sc,'study',None),'phase','idle')):ego['speed']=0.
                     ego['offset']=0.
                     if getattr(sc,'study',None):ego['speed'],ego['offset']=sc.study.targets(ego['speed'],ego['offset'])
@@ -824,7 +829,7 @@ class NativeBridge:
                             near_lead=j==0 and ahead['role']=='lead' and bool(close_parameters)
                             convoy=item['role']=='truck' and ahead['role']=='truck' and item['formation_lane']==ahead['formation_lane']
                             follow_parameters=close_parameters if near_lead else dict(reaction=.2,minimum_gap=2.5) if convoy else {}
-                            target_mps=safe_following_speed(v,front_speed,bumper_gap,sc.desired_gap if j==0 else 5. if item['role']=='truck' else 6.,target_mps,**follow_parameters)
+                            target_mps=safe_following_speed(v,front_speed,bumper_gap,sc.desired_gap if j==0 else 5. if item['role']=='truck' else 6.,target_mps,**follow_parameters,**(damping if j==0 else {}))
                             emergency=imminent_contact(v,front_speed,bumper_gap,minimum_gap=.4,horizon=.4) if near_lead else imminent_contact(v,front_speed,bumper_gap)
                         if item['role']=='truck' or (item['role']=='fast' and not (getattr(getattr(sc,'study',None),'action',None) in ('merge','pass') and getattr(getattr(sc,'study',None),'phase','idle') in ('applying','observing'))):
                             rear=[other for other in self.vehicles if other is not item and other['actor'].id in positions and 0<item['s']-other['s']<70.]
@@ -835,7 +840,12 @@ class NativeBridge:
                             ceiling,column_brake=convoy_limits(truck_members[item['formation_lane']],item['s'])
                             target_mps=min(target_mps,ceiling)
                             emergency=emergency or column_brake
-                        throttle,brake,item['command_speed']=longitudinal(v,target_mps,item.get('command_speed',v),dt,emergency,driving)
+                        if j==0 and s1_ego and vehicle_following.EGO_PEDAL_SMOOTHING:
+                            throttle,brake,item['command_speed']=vehicle_following.smooth_longitudinal(
+                                v,target_mps,item.get('command_speed',v),dt,item.get('pedals',(0.,0.)),emergency,driving)
+                            item['pedals']=(throttle,brake)
+                        else:
+                            throttle,brake,item['command_speed']=longitudinal(v,target_mps,item.get('command_speed',v),dt,emergency,driving)
                         traffic_alignment[-1].update(control_target_kph=round(target_mps*3.6,2),following_gap_m=round(bumper_gap,3) if bumper_gap is not None else None,brake=round(brake,3),column_brake=column_brake)
                         if item['role']=='truck' and brake==0.:throttle=min(.9,throttle*1.3)
                         controls.append(carla.command.ApplyVehicleControl(actor.id,carla.VehicleControl(
@@ -1019,9 +1029,11 @@ def finish_emergency(bridge,speed):
 def handler(bridge):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*_):pass
-        def send(self,data,kind='application/json; charset=utf-8',code=200):
+        def send(self,data,kind='application/json; charset=utf-8',code=200,headers=()):
             if not isinstance(data,bytes):data=json.dumps(data,ensure_ascii=False).encode('utf-8')
             self.send_response(code);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(data)))
+            for name,value in headers:
+                self.send_header(name,value)
             self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
         def do_GET(self):
             path=urlparse(self.path).path
@@ -1120,8 +1132,14 @@ def handler(bridge):
                     params=parse_qs(urlparse(self.path).query);rig=bridge.rig
                     after=int(params.get('after',['-1'])[0]) if params.get('token',[''])[0]==rig.frames.token else -1
                     frame,data=rig.frames.after(after)
-                    if data:self.send(data,'application/zip')
-                    else:self.send(b'','application/zip',204)
+                    from rig_indicator import pass_requested
+                    scenario=bridge.scenario
+                    study=getattr(scenario,'study',None)
+                    signal=pass_requested(bridge.state.get('mode'),scenario,study)
+                    if params.get('speaker')==['1'] and self.client_address[0]=='127.0.0.1':
+                        bridge.rig_speaker_seen=time.monotonic()
+                    headers=(('X-Pass-Indicator','1' if signal else '0'),)
+                    self.send(data or b'','application/zip',200 if data else 204,headers)
                 elif path=='/stream':
                     self.send_response(200);self.send_header('Content-Type','multipart/x-mixed-replace; boundary=frame')
                     self.send_header('Cache-Control','no-store');self.end_headers();last=-1

@@ -103,7 +103,7 @@
     if(!running)this.gate.offer(ex?.voice_cue,s.elapsed_s,false);
     this.lastKnock=ex?.knock_count||0;this.lastHorn=s.horn_count||0;this.stop();return;
    }
-   this.indicator?.update(shouldPlayIndicator(s),s.elapsed_s);
+   this.indicator?.update(!data.nurec.rig_speaker&&shouldPlayIndicator(s),s.elapsed_s);
    const speaking=document.getElementById('research-sohee-audio')?.paused===false;if(speaking)this.lastEnd=performance.now();
    if(s.horn_count>this.lastHorn){if(this.anticipatedHorn!==s.horn_count)this.horn(s.horn_duration_s);this.anticipatedHorn=null}this.lastHorn=s.horn_count||0;
    this.gate.offer(ex?.voice_cue,s.elapsed_s,!c?.actor_retreat);

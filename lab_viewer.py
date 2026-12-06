@@ -46,10 +46,16 @@ def main():
     pygame.display.set_caption('Hongik Drive · Lab Surround'+(' · preview' if preview else ''))
     stop=threading.Event();lock=threading.Lock();latest=[None];last_frame=[-1];token=[''];received=[0.]
     message=pygame.font.Font(None,28).render('Waiting for live camera views',True,(235,235,235))
+    from rig_indicator import RigIndicator
+    speaker=RigIndicator(pygame)
+    signal_until=0.
     def receive():
+        nonlocal signal_until
         while not stop.is_set():
             try:
-                with urllib.request.urlopen('http://127.0.0.1:8774/rig/bundle?after='+str(last_frame[0])+'&token='+token[0],timeout=5) as response:
+                with urllib.request.urlopen('http://127.0.0.1:8774/rig/bundle?after='+str(last_frame[0])+'&token='+token[0]+'&speaker='+str(int(speaker.ready)),timeout=5) as response:
+                    with lock:
+                        signal_until=time.monotonic()+1. if response.headers.get('X-Pass-Indicator')=='1' else 0.
                     if response.status==204:continue
                     data=response.read()
                 with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -58,6 +64,7 @@ def main():
             except (OSError,ValueError,zipfile.BadZipFile,KeyError):
                 stop.wait(.5)
     threading.Thread(target=receive,daemon=True).start();caches=[CachedFrame() for _ in range(3)];clock=pygame.time.Clock()
+    last_view=None
     raise_token='';raise_check=0.
     try:
         while not stop.is_set():
@@ -77,12 +84,20 @@ def main():
                             user32.SetWindowPos(window_handle,-2,0,0,0,0,0x43)
                             user32.SetForegroundWindow(window_handle)
             for event in pygame.event.get():
+                if event.type in (pygame.WINDOWEXPOSED,pygame.WINDOWRESTORED):last_view=None
                 if event.type==pygame.QUIT or event.type==pygame.KEYDOWN and event.key==pygame.K_ESCAPE:stop.set()
-            screen.fill((8,10,14));w,h=screen.get_size();panel=w//3
+            with lock:
+                parts=latest[0];fresh=time.monotonic()-received[0]<3;deadline=signal_until
+            speaker.update(deadline)
+            w,h=screen.get_size()
+            if last_view and parts is last_view[0] and (w,h,fresh)==last_view[1:]:
+                clock.tick(cfg['fps'])
+                continue
+            last_view=(parts,w,h,fresh)
+            screen.fill((8,10,14));panel=w//3
             # Preserve the whole viewport ratio even after a manual resize.
             fit_w=min(w,round(h*16/3));fit_h=round(fit_w*3/16)
             origin_x,origin_y=(w-fit_w)//2,(h-fit_h)//2
-            with lock:parts=latest[0];fresh=time.monotonic()-received[0]<3
             if parts:
                 shown_parts=[parts[1]] if center_only else parts
                 panel=fit_w if center_only else fit_w//3

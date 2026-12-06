@@ -66,6 +66,36 @@ class FollowingTests(unittest.TestCase):
   self.assertEqual(throttle,0.);self.assertGreater(brake,0.)
 
 
+ def test_ego_closing_gain_slows_only_while_closing(self):
+  # 2026-11-25 s1 43 s: closing on a slower leader must lower the target before the gap term does.
+  base=following_speed(8.9,7.0,12.,7.,9.7);damped=following_speed(8.9,7.0,12.,7.,9.7,closing_gain=1.)
+  self.assertLess(damped,base)
+  # Steady following and an opening gap are unchanged.
+  self.assertEqual(following_speed(7.,7.,8.,7.,9.7),following_speed(7.,7.,8.,7.,9.7,closing_gain=1.))
+  self.assertEqual(following_speed(6.,7.,8.,7.,9.7),following_speed(6.,7.,8.,7.,9.7,closing_gain=1.))
+
+ def test_closing_deadband_ignores_small_speed_wobble(self):
+  self.assertEqual(following_speed(7.3,7.,8.,7.,9.7),following_speed(7.3,7.,8.,7.,9.7,closing_gain=1.,closing_deadband=.5))
+  self.assertLess(following_speed(8.9,7.,12.,7.,9.7,closing_gain=1.,closing_deadband=.5),following_speed(8.9,7.,12.,7.,9.7))
+
+ def test_smoothed_pedals_never_delay_stops_or_emergencies(self):
+  from vehicle_following import smooth_longitudinal
+  self.assertEqual(smooth_longitudinal(8.,25.,25.,.03,(.6,0.),True),(0.,1.,0.))
+  self.assertEqual(smooth_longitudinal(8.,25.,25.,.03,(.6,0.),running=False),(0.,1.,0.))
+  throttle,brake,_=smooth_longitudinal(3.,0.,0.,.03,(.4,0.))
+  self.assertEqual(throttle,0.);self.assertGreater(brake,.4)
+
+ def test_smoothed_pedals_suppress_downhill_chatter(self):
+  # 2026-11-25 s1 downhill: the error flips sign every control cycle.
+  from vehicle_following import smooth_longitudinal
+  pedals=(0.,0.);plain=[];smooth=[]
+  for i in range(30):
+   v=5.7+(.05 if i%2 else -.05)
+   t,b,_=longitudinal(v,5.7,5.7,1/30);plain.append(t-b)
+   t,b,_=smooth_longitudinal(v,5.7,5.7,1/30,pedals);pedals=(t,b);smooth.append(t-b)
+  swing=lambda xs:max(abs(xs[i+1]-xs[i]) for i in range(len(xs)-1))
+  self.assertGreater(swing(plain),.1);self.assertLess(swing(smooth),.07)
+
 class TrialDeadlineTests(unittest.TestCase):
     def test_no_deadline_stop_while_request_is_queued_waiting_or_overtaking(self):
         from vehicle_following import trial_stop_due

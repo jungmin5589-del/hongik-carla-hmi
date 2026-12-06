@@ -16,6 +16,7 @@ def settings():
     if shared.is_file():cfg.update(json.loads(shared.read_text(encoding='utf-8')))
     path=ROOT/'lab.local.json'
     if path.is_file():cfg.update(json.loads(path.read_text(encoding='utf-8')))
+    if os.environ.get('HONGIK_LAB_BALANCED_CAMERAS')=='1':cfg['render']=[960,540]
     if cfg['render'] not in ([960,540],[1280,720],[1920,1080]):raise ValueError('Unsupported lab render size')
     if cfg['display']!=[5760,1080]:raise ValueError('Calibrate a different display layout before use')
     if not 45<=cfg['fov']<=100 or not -30<=cfg['yaw']<=30:raise ValueError('Invalid calibrated field of view')
