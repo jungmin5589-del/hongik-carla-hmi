@@ -59,6 +59,14 @@ COPY = {
 
 HEADLINE={'congestion':'전방에 서행 차량으로 막혀 있어요','night':'앞차의 움직임이 불안정해 주의가 필요해요'}
 
+# 결과 line while a chosen option runs (queued, applying). S1 merge is a lane change into 1차로, S2 pass is the
+# overtake; each has a waiting line and a line once the car has started moving across.
+PROGRESS={
+ 'congestion':{'merge':('1차로에 안전한 틈이 생기길 기다리고 있어요','1차로로 차선을 변경하고 있어요'),
+               'highbeam':'앞차에 상향등을 깜빡이고 있어요','widen':'앞차와 거리를 두고 서행 상태를 유지하고 있어요'},
+ 'night':{'pass':('옆 차로에 안전한 틈이 생기길 기다리고 있어요','옆 차로로 이동해 앞차를 추월하고 있어요'),
+          'horn':'앞차에 경적을 울리고 있어요','widen':'앞차와 안전거리를 넓히고 있어요'}}
+
 
 class StudyMixin:
     """Keep established actor choreography, while owning request/result clocks."""
@@ -464,6 +472,11 @@ class StudyRequests:
     def turn_signal(self):
         return 'left' if self.indicator_requested() and (self.phase=='queued' or not self.lane_started or abs(self.offset-self.target_offset)>.35) else None
 
+    def progress(self):
+        if self.phase not in ('queued','applying'):return ''
+        line=PROGRESS.get(self.sc.profile,{}).get(self.action,'')
+        return line[1 if self.lane_started else 0] if isinstance(line,tuple) else line
+
     def public(self):
         sc=self.sc
         elapsed=sc.elapsed-self.pending_at if self.pending_at is not None else 0.
@@ -471,7 +484,7 @@ class StudyRequests:
                     condition=self.condition,cancellable=not self.finish_after_horn and self.phase in ('queued','applying','observing'),
                     repeatable=self.phase=='observing' and self.action in ('horn','widen','lateral','inspect'),
                     repeat_count=self.repeat_count,view_seen=self.view_seen,service_end=self.service_end,
-                    turn_signal=self.turn_signal(),turn_signal_requested=self.indicator_requested(),safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
+                    turn_signal=self.turn_signal(),turn_signal_requested=self.indicator_requested(),safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,progress=self.progress(),finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
                     source='scripted passenger request and physical CARLA state; not live remote assistance')
 
 

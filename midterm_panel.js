@@ -212,10 +212,12 @@ function render(){
  const progress=$('research-maneuver-progress'),maneuver=['merge','pass'].includes(study.action)&&['queued','applying','observing'].includes(study.phase);
  progress.hidden=!maneuver;
  if(maneuver){
-  let title='추월 시도 중',detail='왼쪽 차량이 지나가고 있어요. 안전한 틈이 생기면 이동해요.';
-  if(study.phase==='queued')detail='요청을 안내하고 있어요. 곧 왼쪽 차로의 틈을 확인해요.';
-  else if(study.phase==='observing'){title=outcome.status==='achieved'?'차로 이동 완료':'추월 결과 확인 중';detail=outcome.summary||event.feedback||''}
-  else if(study.lane_started){title='왼쪽 차로 이동 중';detail='확보한 공간을 따라 왼쪽 차로로 이동하고 있어요.'}
+  // S1 merge is a lane change into 1차로, S2 pass is the overtake. They share this card, not its copy.
+  const merge=study.action==='merge';
+  let title=merge?'차선 변경 시도 중':'추월 시도 중',detail=merge?'1차로에 안전한 틈이 생기면 이동해요.':'왼쪽 차량이 지나가고 있어요. 안전한 틈이 생기면 이동해요.';
+  if(study.phase==='queued')detail=merge?'요청을 안내하고 있어요. 곧 1차로의 틈을 확인해요.':'요청을 안내하고 있어요. 곧 왼쪽 차로의 틈을 확인해요.';
+  else if(study.phase==='observing'){title=outcome.status==='achieved'?'차로 이동 완료':merge?'차선 변경 결과 확인 중':'추월 결과 확인 중';detail=outcome.summary||event.feedback||''}
+  else if(study.lane_started){title=merge?'1차로로 이동 중':'왼쪽 차로 이동 중';detail=merge?'확보한 공간을 따라 1차로로 이동하고 있어요.':'확보한 공간을 따라 왼쪽 차로로 이동하고 있어요.'}
   for(const [id,text] of [['maneuver-title',title],['maneuver-detail',detail]]){const value=window.HongikLocale?.t?.(text)||text;if($(id).textContent!==value)$(id).textContent=value}
   progress.dataset.phase=study.phase;progress.dataset.moving=String(Boolean(study.lane_started));
  }
@@ -435,7 +437,7 @@ function state(data){
  if(waiting)return ['waiting','출발 대기'];
  const phase=ev?.outcome?.phase,study=ev?.study?.phase;
  if(s.completed||phase==='complete'||phase==='stopping')return ['stopped',phase==='stopping'?'정차하는 중':'정차 중'];
- if(!off&&['merge','pass'].includes(ev?.study?.action)&&['queued','applying'].includes(study))return ['request',ev.study.lane_started?'왼쪽 차로 이동 중':'추월 시도 중 · 안전한 틈 확인 중'];
+ if(!off&&['merge','pass'].includes(ev?.study?.action)&&['queued','applying'].includes(study))return ['request',ev.study.action==='merge'?(ev.study.lane_started?'1차로로 이동 중':'차선 변경 시도 중, 안전한 틈 확인 중'):ev.study.lane_started?'왼쪽 차로 이동 중':'추월 시도 중 · 안전한 틈 확인 중'];
  if((Number(n.speed_kph)||0)<.5)return ['stopped','정차 중'];
  if(!off&&(['applying','observing'].includes(phase)||['queued','applying','observing'].includes(study))){const name=window.HongikRequestName?.(ev?.study?.action)||'요청',o=ev?.outcome||{},left=Math.max(0,Math.ceil((o.observe_s||20)-(o.observed_s??o.observed??0)));return ['request',study==='queued'?name+' 실행 준비 중':study==='observing'||phase==='observing'?name+' 실행, 주변 반응 확인 중 '+left+'초':name+' 실행 중']}
  if(!off&&ev?.active)return ['situation','상황 확인 중'+(ev.title&&!body.classList.contains('docked')?': '+ev.title:'')];
@@ -689,14 +691,22 @@ function update(d){
  {const s=window.HongikSurvey?.state?.(),gate=$('survey-gate');if(gate)gate.hidden=!(complete===true&&s?.ready&&!s.open)}
  const lane=$('lane');if(lane&&lane.innerHTML.includes('왼쪽부터'))lane.innerHTML=lane.innerHTML.replace(' · 왼쪽부터','');
  // After a choice runs (applying, 20 s observation, stopping) the pane shows the final 2008:6506 layout.
- const dlg=$('research-dialog'),progress=dialogOpen&&!off&&['applying','observing','stopping'].includes(st);
+ // The lab server first holds a passenger option in 'queued' while the acknowledgement voice plays
+ // (outcome phase already reads 'applying'), so that wait uses the same layout. A queued fixed button
+ // (도움 요청, 정차 요청) is not one of the cards and keeps its own countdown view.
+ const act=String(ev?.study?.action||'').replace(/^study_/,'');
+ const fromCard=act&&act!=='maintain'&&(ev?.options||[]).some(x=>x.action==='study_'+act);
+ const dlg=$('research-dialog'),progress=dialogOpen&&!off&&(['applying','observing','stopping'].includes(st)||st==='queued'&&fromCard);
  let pv=$('research-progress');
  if(!pv&&dlg){dlg.insertAdjacentHTML('beforeend','<section id="research-progress" hidden aria-live="polite"><h2>요청을 확인했어요</h2><p id="prog-request"></p><dl id="prog-summary"><dt>상황</dt><dd id="prog-situation"></dd><dt>결과</dt><dd id="prog-result"></dd></dl></section>');pv=$('research-progress')}
  if(pv){pv.hidden=!progress;body.classList.toggle('progress-view',progress);
-  if(progress){const act=String(ev?.study?.action||'').replace(/^study_/,''),o=ev?.outcome||{};
+  if(progress){const o=ev?.outcome||{};
    $('prog-request').textContent=(ev?.options||[]).find(x=>x.action==='study_'+act)?.label||window.HongikRequestName?.(act)||'';
    $('prog-situation').textContent=ev?.headline||ev?.title||'';
-   $('prog-result').textContent=o.summary||'요청한 대응을 진행하고 있어요'}}
+   // 결과: the finished summary once the server has one, otherwise the server's progress line for this
+   // choice. Older servers have no study.progress, so their feedback is used without the cancel hint.
+   const running=String(ev?.study?.progress||o.message||ev?.feedback||'').replace(/\s*실행 전까지 취소할 수 있어요\.?\s*$/,'');
+   $('prog-result').textContent=o.summary||running||'요청한 대응을 진행하고 있어요'}}
  const back=$('research-close'),backText=progress?'‹ 메인 홈':'‹ 뒤로 가기';if(back&&back.textContent!==backText){back.textContent=backText;back.setAttribute('aria-label',backText.slice(2))}
  const req=$('experiment-request'),opts=$('research-options');
  if(!dialogOpen||opts?.hidden&&!body.classList.contains('typing'))body.classList.remove('direct-mode');
