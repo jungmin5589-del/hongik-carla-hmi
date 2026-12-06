@@ -837,3 +837,17 @@ body.passenger-mode.docked #prog-summary dt:not(#_a):not(#_b):not(#_c){font-weig
 body.passenger-mode.docked #prog-summary dd:not(#_a):not(#_b):not(#_c){font-weight:700!important;color:#171a20!important}
 /* speed digits: Pretendard Medium as in final; -9px reproduces Figma's -6px tracking with the web font */
 body.passenger-mode.docked .speed:not(#_a):not(#_b):not(#_c){font-weight:500!important;letter-spacing:calc(-9*var(--px))!important}
+
+/* Pull-over confirm and the queued-request card (길가에 정차, 고객센터 연결). No final frame exists for these,
+ * so they follow the right pane: label = "현재 상황과 차량의 판단" caption, heading = panel title, body = panel body,
+ * buttons = "그냥 둘게요" height and corner. Sizes ride on --rp-* so they grow with --rp-text. Colours keep their meaning. */
+body.passenger-mode.docked{--pop-pad:calc(40*var(--px));--pop-gap-label:calc(12.23*var(--px));--pop-gap-title:calc(21.99*var(--px));--pop-gap-body:calc(36*var(--px))}
+body.passenger-mode.docked #stop-confirm:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown:not([hidden]):not(#_a):not(#_b):not(#_c){padding:var(--pop-pad)!important;border-radius:var(--card-r)!important}
+body.passenger-mode.docked #stop-confirm .stop-ask:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-countdown-label:not(#_a):not(#_b):not(#_c){margin:0 0 var(--pop-gap-label)!important;font-size:var(--rp-fs-caption)!important;font-weight:600!important;line-height:calc(29.73*var(--px))!important;letter-spacing:0!important}
+body.passenger-mode.docked #stop-confirm h2:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-request-name:not(#_a):not(#_b):not(#_c){margin:0 0 var(--pop-gap-title)!important;font-size:var(--rp-fs-title)!important;font-weight:800!important;line-height:calc(44.08*var(--px))!important;letter-spacing:-1px!important;color:#000!important}
+body.passenger-mode.docked #research-countdown #research-request-name:not(#_a):not(#_b):not(#_c):has(+#research-request-detail:empty){margin-bottom:var(--pop-gap-body)!important}
+body.passenger-mode.docked #stop-confirm p:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-request-detail:not(#_a):not(#_b):not(#_c){margin:0 0 var(--pop-gap-body)!important;font-size:var(--rp-fs-body)!important;font-weight:700!important;line-height:calc(30*var(--px))!important;letter-spacing:-1px!important;color:#606067!important}
+body.passenger-mode.docked #research-countdown #research-countdown-number:not(#_a):not(#_b):not(#_c){font-size:calc(84*var(--px)*var(--rp-text))!important}
+body.passenger-mode.docked #research-countdown>p#research-countdown-unit:not(#_a):not(#_b):not(#_c){font-size:var(--rp-fs-body)!important;font-weight:700!important;letter-spacing:-1px!important;color:#606067!important}
+body.passenger-mode.docked #research-countdown #countdown-bar:not(#_a):not(#_b):not(#_c){height:calc(7*var(--px))!important;margin:calc(28*var(--px)) 0 var(--pop-gap-body)!important}
+body.passenger-mode.docked #stop-confirm button:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-pending-cancel:not(#_a):not(#_b):not(#_c){height:var(--keep-h)!important;min-height:0!important;padding:0!important;border-radius:var(--card-r)!important;font-size:var(--rp-fs-keep)!important;font-weight:800!important;line-height:normal!important;letter-spacing:0!important}
