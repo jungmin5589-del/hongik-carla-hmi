@@ -1,5 +1,6 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-const {cabinNoise,levels,Player}=require('./driving_sound.js');
+const soundModule={exports:{}};vm.runInNewContext(fs.readFileSync(__dirname+'/driving_sound.js','utf8'),{module:soundModule});
+const {cabinNoise,levels,Player}=soundModule.exports;
 for(const rate of [24000,44100,48000]){
  const b=cabinNoise(rate);assert.equal(b.road.length,rate*6);
  for(const a of [b.road,b.air]){assert(a.every(Number.isFinite));assert(a.every(x=>Math.abs(x)<1));assert(a.some(x=>Math.abs(x)>.03))}
@@ -24,11 +25,11 @@ const ctx=context(),p=new Player(ctx);assert.equal(ctx.starts.length,5);p.update
  const window={CockpitUpdate(){},AudioContext:class{constructor(){const c=context();contexts.push(c);return c}}};
  const sandbox={window,document,crypto:{randomUUID:()=> 'test'},Date,Float32Array,Math,Number,Promise,
   localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},addEventListener:(k,v)=>events[k]=v,
-  setInterval:f=>(tick=f,1),clearInterval(){}};
+  setInterval:f=>(tick=f,1),clearInterval(){},fetch:async()=>({ok:true,json:async()=>({available:false})})};
  vm.runInNewContext(fs.readFileSync(__dirname+'/driving_sound.js','utf8'),sandbox);
  events.DOMContentLoaded();tick();const data={renderer:'CARLA RGB',connected:true,actors:[],nurec:{phase:'live',mode:'auto',speed_kph:20,scenario:{completed:false}}};
  window.CockpitUpdate(data);assert.equal(contexts.length,0,'No audio before real input');
- documentEvents.pointerdown();await Promise.resolve();assert.equal(contexts[0].starts.length,5);
+ documentEvents.pointerdown();for(let i=0;i<12;i++)await Promise.resolve();assert.equal(contexts[0].starts.length,5);
  window.CockpitUpdate({...data,nurec:{...data.nurec,mode:'paused'}});assert.equal(contexts[0].stops.length,5);
  window.CockpitUpdate(data);assert.equal(contexts[0].starts.length,10);
  document.visibilityState='hidden';documentEvents.visibilitychange();assert.equal(contexts[0].stops.length,10);

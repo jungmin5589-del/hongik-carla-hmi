@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT,trial_id 
  event TEXT NOT NULL,action TEXT,label TEXT,details TEXT,
  FOREIGN KEY(trial_id) REFERENCES trials(id));
 CREATE INDEX IF NOT EXISTS event_trial ON events(trial_id,id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_event_once ON events(trial_id,json_extract(details,'$.ux.event_id')) WHERE substr(event,1,3)='ux_';
 ''')
         from survey_store import init as init_survey
         init_survey(self)
@@ -62,7 +63,7 @@ CREATE INDEX IF NOT EXISTS event_trial ON events(trial_id,id);
     def clear_participant(self):
         with self.lock:self.current=None
     def current_participant(self):return dict(self.current) if self.current else None
-    def attach(self,scenario,profile,condition,language='ko',experiment=None):
+    def attach(self,scenario,profile,condition,language='ko',experiment=None,context_provider=None):
         participant=self.current_participant()
         scenario.research_participant_id=participant['id'] if participant else None
         if participant is None:return  # Unregistered developer sessions stay in their original JSONL logs.
@@ -81,9 +82,13 @@ CREATE INDEX IF NOT EXISTS event_trial ON events(trial_id,id);
                 occurred=(utc(),time.monotonic())
                 if self.event_worker is not None:
                     frozen=dict(extra)
+                    if context_provider:frozen['driving']=context_provider()
                     if isinstance(extra.get('client_event'),dict):frozen['client_event']=dict(extra['client_event'])
                     self.event_queue.put_nowait((scenario.session,event,scenario.elapsed,frozen,labels,occurred))
-                else:self.event(scenario.session,event,scenario.elapsed,extra,labels,occurred)
+                else:
+                    frozen=dict(extra)
+                    if context_provider:frozen['driving']=context_provider()
+                    self.event(scenario.session,event,scenario.elapsed,frozen,labels,occurred)
             except (OSError,sqlite3.Error) as error:self.error='기록 오류: '+type(error).__name__
         scenario.log=logged;self.changed()
     def start(self,session):
@@ -100,6 +105,8 @@ CREATE INDEX IF NOT EXISTS event_trial ON events(trial_id,id);
         approved={key:extra[key] for key in ('status','condition','summary','count','repeat_count','reason','trial_key','index','practice','ai_enabled','option_order','speed_kph','gap_m','lane_error_m','lane_offset_m','steering_command','collisions','request_phase') if key in extra}
         for key in ('phase','options_visible','event_visible','input_source','transcript'):
             if key in details:approved[key]=details[key]
+        for key in ('ux','driving'):
+            if isinstance(extra.get(key),dict):approved[key]=extra[key]
         if event=='navigation_study_choice' and 'input_source' not in approved:approved['input_source']='phrase'
         with self.lock,self.db() as db:
             trial=db.execute('SELECT * FROM trials WHERE id=?',(session,)).fetchone()
@@ -110,7 +117,7 @@ CREATE INDEX IF NOT EXISTS event_trial ON events(trial_id,id);
             canonical=action if action and action.startswith('study_') else 'study_'+action if action else None
             label=labels.get(canonical,canonical or '')
             wall=recorded_monotonic-self.heartbeat[session] if session in self.heartbeat else None
-            db.execute('INSERT INTO events(trial_id,utc,elapsed_s,since_onset_s,wall_since_start_s,event,action,label,details) VALUES(?,?,?,?,?,?,?,?,?)',
+            db.execute('INSERT OR IGNORE INTO events(trial_id,utc,elapsed_s,since_onset_s,wall_since_start_s,event,action,label,details) VALUES(?,?,?,?,?,?,?,?,?)',
                 (session,recorded_utc,float(elapsed),None if onset is None else float(elapsed)-onset,wall,event,canonical,label,json.dumps(approved,ensure_ascii=False)))
             if event=='navigation_study_choice':db.execute('UPDATE trials SET selected_s=COALESCE(selected_s,?),last_action=? WHERE id=?',(elapsed,canonical,session))
             if event=='navigation_execution_confirmed':db.execute('UPDATE trials SET executed_s=COALESCE(executed_s,?),last_action=? WHERE id=?',(elapsed,canonical,session))
@@ -149,10 +156,16 @@ CREATE INDEX IF NOT EXISTS event_trial ON events(trial_id,id);
             else:cursor=db.execute('''SELECT COALESCE(t.started_utc,t.created_utc) _experiment_utc,p.name participant,t.profile scenario,t.condition,t.language,e.*
  FROM events e JOIN trials t ON t.id=e.trial_id JOIN participants p ON p.id=t.participant_id ORDER BY e.id''')
             headers=[v[0] for v in cursor.description];rows=cursor.fetchall()
-        output=io.StringIO(newline='');writer=csv.writer(output);writer.writerow(['experiment_date']+headers[1:])
+        ux_headers=['ux_control','ux_operation','ui_elapsed_s','speed_kph','gap_m','lane_error_m','request_phase','current_action'] if kind=='events' else []
+        output=io.StringIO(newline='');writer=csv.writer(output);writer.writerow(['experiment_date']+headers[1:]+ux_headers)
         for row in rows:
             day=experiment_date(row[0])
-            if date is None or day==date:writer.writerow([day]+[safe_csv(v) for v in row[1:]])
+            if date is not None and day!=date:continue
+            values=[day]+[safe_csv(v) for v in row[1:]]
+            if kind=='events':
+                details=json.loads(row['details'] or '{}');ux=details.get('ux',{});drive=details.get('driving',{});ui=ux.get('ui_drive',{})
+                values += [safe_csv(v) for v in [ux.get('control') or ux.get('panel'),ux.get('operation'),ui.get('elapsed_s'),drive.get('speed_kph',details.get('speed_kph')),drive.get('gap_m',details.get('gap_m')),drive.get('lane_error_m',details.get('lane_error_m')),drive.get('request_phase',details.get('request_phase')),drive.get('action')]]
+            writer.writerow(values)
         return output.getvalue().encode('utf-8-sig')
     def reset(self,confirmation,expected):
         if confirmation!='초기화':raise ValueError('초기화를 입력해 주세요.')
@@ -173,6 +186,17 @@ CREATE INDEX IF NOT EXISTS event_trial ON events(trial_id,id);
     def sync_status(self):
         config=json.loads(self.config_path.read_text('utf-8')) if self.config_path.exists() else {}
         return dict(self.sync_info,pending_records=self.event_queue.unfinished_tasks,configured=bool(config),folder_url=config.get('folder_url'),local_path=str(self.path))
+    def device_folder(self,target):
+        # Each Windows user's local DB owns a separate cloud snapshot. Do not
+        # overwrite another PC's data, or migrate/delete the old root snapshots.
+        path=self.root/'device-id.json'
+        if not path.exists():
+            try:
+                with path.open('x',encoding='utf-8') as out:json.dump({'id':uuid.uuid4().hex},out)
+            except FileExistsError:pass
+        identity=json.loads(path.read_text('utf-8'))['id']
+        if not isinstance(identity,str) or len(identity)!=32 or any(c not in '0123456789abcdef' for c in identity):raise ValueError('Invalid private device identity')
+        return Path(target)/('PC-'+identity[:12])
     def find_target(self,config):
         candidates=[]
         if config.get('directory'):candidates.append(Path(config['directory']))
@@ -203,10 +227,11 @@ CREATE INDEX IF NOT EXISTS event_trial ON events(trial_id,id);
         if not self.config_path.exists():self.sync_info['state']='local-only';return
         config=json.loads(self.config_path.read_text('utf-8'));target=self.find_target(config)
         if target is None:self.sync_info['state']='waiting-for-drive-desktop';return
+        target=self.device_folder(target);target.mkdir(exist_ok=True)
         for item in folder.iterdir():
             if item.suffix not in ('.csv','.sqlite3'):continue
             temp=target/(item.name+'.uploading');shutil.copyfile(item,temp);os.replace(temp,target/item.name)
-        self.sync_info.update(state='written-to-drive-folder',mirrored_utc=utc())
+        self.sync_info.update(state='written-to-drive-folder',mirrored_utc=utc(),device_folder=str(target))
     def _loop(self):
         while not self.stop.is_set():
             self.wake.wait(5);self.wake.clear()

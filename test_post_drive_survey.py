@@ -32,7 +32,7 @@ class SurveyTests(unittest.TestCase):
   self.sc.log('vehicle_signal_sample',speed_kph=30.,gap_m=8.,steering_command=.1,request_phase='idle')
   save(self.store,'trial1',self.answers(),True,True)
   target=Path(self.tmp.name)/'drive';target.mkdir();cfg=dict(directory=str(target),folder_id='qa',marker='qa-marker');(target/MARKER).write_text(json.dumps(cfg));self.store.config_path.write_text(json.dumps(cfg))
-  self.store.export();self.assertIn('QA-SURVEY',(target/'surveys.csv').read_text('utf-8-sig'));self.assertIn('vehicle_signal_sample',(target/'events.csv').read_text('utf-8-sig'))
+  self.store.export();target=self.store.device_folder(target);self.assertIn('QA-SURVEY',(target/'surveys.csv').read_text('utf-8-sig'));self.assertIn('vehicle_signal_sample',(target/'events.csv').read_text('utf-8-sig'))
   self.assertEqual(json.loads(self.store.detail('trial1')[-1]['details'])['speed_kph'],30.)
  def test_reset_backs_up_then_removes_surveys(self):
   save(self.store,'trial1',self.answers(),True,True);result=self.store.reset('초기화',self.store.list()['counts']);self.assertIsNone(read(self.store,'trial1'));self.assertTrue((Path(result['backup'])/'surveys.csv').exists())

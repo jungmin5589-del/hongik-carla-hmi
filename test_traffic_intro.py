@@ -1,39 +1,63 @@
 import unittest,tempfile
 from pathlib import Path
 from native_carla import NativeScenario
-from traffic_intro import lead_targets,following_gap,truck_formation
+from traffic_intro import lead_targets,following_gap,truck_formation,intro_seconds,intro_gap,cruise_speed
 class IntroTests(unittest.TestCase):
- def test_normal_thirty_seconds_then_continuous_change(self):
+ def test_profile_intro_then_continuous_change(self):
   for profile in ('congestion','night'):
-   self.assertEqual(lead_targets(profile,0),(35.,0.))
-   self.assertEqual(lead_targets(profile,29.999),(35.,0.))
-   self.assertEqual(following_gap(profile,29.999),24.)
-   self.assertLess(abs(lead_targets(profile,30.001)[1]),.00001)
-   for t in (30,40,45,50,55,60,65,70):
+   onset=intro_seconds(profile);speed=cruise_speed(profile)
+   self.assertEqual(lead_targets(profile,0),(speed,0.))
+   self.assertEqual(lead_targets(profile,onset-.001),(speed,0.))
+   self.assertEqual(following_gap(profile,onset-.001),intro_gap(profile))
+   self.assertLess(abs(lead_targets(profile,onset+.001)[1]),.00001)
+   for t in (30,40,45,50,55,60,65,70,75,90):
     before=lead_targets(profile,t-.001);after=lead_targets(profile,t+.001)
-    self.assertLess(abs(before[0]-after[0]),.01);self.assertLess(abs(before[1]-after[1]),.01)
-  self.assertEqual(following_gap('congestion',45),4.)
-  self.assertEqual(following_gap('night',45),6.5)
+    self.assertLess(abs(before[0]-after[0]),.015);self.assertLess(abs(before[1]-after[1]),.01)
+  self.assertEqual(following_gap('congestion',60),65.)
+  self.assertEqual(following_gap('congestion',75),1.)
+  self.assertEqual(following_gap('night',45),1.)
+  self.assertEqual(cruise_speed('congestion',True),35.)
  def test_pausing_does_not_advance_onset(self):
   with tempfile.TemporaryDirectory() as d:
    for profile in ('congestion','night'):
     sc=NativeScenario(profile,Path(d)/(profile+'.jsonl'))
     try:
-     self.assertEqual(sc.desired_gap,24.)
-     sc.tick(29.9,True,35,24);self.assertFalse(sc.onset)
+     self.assertEqual(sc.desired_gap,intro_gap(profile))
+     sc.tick(sc.ONSET_SECONDS-.1,True,35,24);self.assertFalse(sc.onset)
      sc.tick(50,False,0,24);self.assertFalse(sc.onset)
      sc.tick(.2,True,35,24)
      if profile=='night':self.assertTrue(sc.onset);self.assertAlmostEqual(sc.onset_elapsed,30.1)
      else:
       self.assertFalse(sc.onset)
       sc.tick(10.,True,30,9.);self.assertFalse(sc.onset)
-      sc.tick(.8,True,20,5.5);self.assertFalse(sc.onset)
-      sc.tick(20.,False,0,5.5);self.assertFalse(sc.onset)
+      sc.tick(.8,True,20,1.5);self.assertFalse(sc.onset)
+      sc.tick(20.,False,0,1.5);self.assertFalse(sc.onset)
       sc.tick(.2,True,25,7.);self.assertFalse(sc.onset)
-      sc.tick(1.,True,20,5.5);self.assertFalse(sc.onset)
-      sc.tick(.6,True,20,5.5);self.assertTrue(sc.onset)
+      sc.tick(1.,True,20,1.5);self.assertFalse(sc.onset)
+      sc.tick(.6,True,20,1.5);self.assertTrue(sc.onset)
       at=sc.onset_elapsed;sc.tick(3.,True,20,12.);self.assertTrue(sc.onset);self.assertEqual(sc.onset_elapsed,at)
     finally:sc.events.close()
+ def test_s1_has_no_alert_before_one_minute_even_if_already_close(self):
+  with tempfile.TemporaryDirectory() as d:
+   sc=NativeScenario('congestion',Path(d)/'close.jsonl')
+   try:
+    sc.tick(59.9,True,90.,1.);self.assertFalse(sc.onset)
+    sc.tick(20.,False,0.,1.);self.assertEqual(sc.elapsed,59.9)
+    sc.tick(.2,True,30.,6.);self.assertFalse(sc.onset)
+    sc.tick(1.4,True,30.,1.);self.assertFalse(sc.onset)
+    sc.tick(.2,True,30.,1.);self.assertTrue(sc.onset)
+   finally:sc.events.close()
+ def test_close_leader_alone_does_not_alert_before_surrounding_traffic_arrives(self):
+  with tempfile.TemporaryDirectory() as d:
+   sc=NativeScenario('congestion',Path(d)/'arrival.jsonl')
+   try:
+    sc.traffic_readiness={'ready':False}
+    sc.tick(80.,True,20.,1.5);self.assertFalse(sc.onset)
+    self.assertEqual(sc.close_following_s,0.)
+    sc.traffic_readiness={'ready':True}
+    sc.tick(1.,True,20.,1.5);self.assertFalse(sc.onset)
+    sc.tick(.6,True,20.,1.5);self.assertTrue(sc.onset)
+   finally:sc.events.close()
  def test_truck_columns_keep_spacing_through_transition(self):
   for t in range(90):
    positions=[truck_formation(x,t) for x in (-13.,2.,17.)]

@@ -38,14 +38,28 @@ class MidtermTests(unittest.TestCase):
             route=SimpleNamespace(length=100.,sample=lambda s,offset:([s,offset,0.],0.)))
         bay=find_nearby_parking(b)
         self.assertGreater(bay['s'],b.scenario.start_s);self.assertLess(bay['offset'],3.5)
-    def test_left_indicator_covers_wait_and_change_but_stops_after_alignment(self):
+    def test_physical_signal_stops_at_alignment_but_pass_audio_request_remains_active(self):
         st=self.sc.study;st.action='pass';st.phase='queued'
         self.assertIsNone(st.turn_signal())
+        st.pending_at=0.
+        self.assertEqual(st.turn_signal(),'left')
+        self.assertTrue(st.public()['turn_signal_requested'])
         st.phase='applying';self.assertEqual(st.public()['turn_signal'],'left')
         st.lane_started=True;st.target_offset=-3.5;st.offset=-2.
         self.assertEqual(st.turn_signal(),'left')
-        st.offset=-3.4;self.assertIsNone(st.turn_signal())
+        st.offset=-3.4;self.assertIsNone(st.turn_signal());self.assertTrue(st.indicator_requested())
+        st.phase='observing';self.assertFalse(st.indicator_requested());st.phase='applying'
         st.offset=0.;self.sc.completed=True;self.assertIsNone(st.turn_signal())
+        self.assertFalse(st.public()['turn_signal_requested'])
+
+    def test_no_signal_for_hazard_details_other_actions_or_cancelled_requests(self):
+        st=self.sc.study
+        for action in (None,'horn','widen','safe_stop','inspect'):
+            st.action=action;st.pending_at=10.;st.phase='applying'
+            self.assertIsNone(st.turn_signal());self.assertFalse(st.indicator_requested())
+        st.action='merge';st.pending_at=10.
+        for phase in ('idle','stopping','observing','complete'):
+            st.phase=phase;self.assertIsNone(st.turn_signal())
     def test_night_lane_change_is_continuous_over_shorter_run_in(self):
         st=self.sc.study;st.lane_start_s=100.;st.lane_start_offset=0.;st.target_offset=-3.5
         rows=[st.lane_offset(100.+i*.1) for i in range(321)]
@@ -122,20 +136,35 @@ class MidtermTests(unittest.TestCase):
         self.assertTrue(self.sc.completed);self.assertEqual(self.sc.completion_reason,'horn_audio_timeout')
         self.assertEqual(self.sc.study.status,'unfulfilled')
 
+    def test_request_queued_across_deadline_is_not_finished_by_a_stopped_sample(self):
+        self.sc.elapsed=299.;self.sc.study.action='pass';self.sc.study.phase='queued'
+        self.sc.tick(2.,True,0.,20.)
+        self.assertFalse(self.sc.completed)
+        self.sc.study.phase='idle';self.sc.tick(.1,True,0.,20.)
+        self.assertTrue(self.sc.completed);self.assertEqual(self.sc.completion_reason,'duration_end')
+
+    def test_blocked_pass_preserves_moving_following_target_after_deadline(self):
+        self.sc.elapsed=310.;st=self.sc.study;st.phase='applying';st.action='pass'
+        st.target_offset=-3.5;self.b.route=SimpleNamespace(width=3.5);self.b.ego_s=100.
+        with patch('fallen_cargo.left_lane_clear',return_value=False),patch('midterm_study.rear_approach_clear',return_value=False):
+            self.assertEqual(st.raw_targets(28.,0.),(28.,0.))
+        self.assertFalse(st.lane_started)
+        self.assertIn('앞차를 따라',st.feedback)
+
     def test_lane_request_interpolates_instead_of_jumping(self):
         study=self.sc.study;study.phase='applying';study.action='pass';study.target_offset=-3.5
         self.b.route=SimpleNamespace(width=3.5);self.b.ego_s=100.
         with patch('fallen_cargo.left_lane_clear',return_value=True),patch('midterm_study.rear_approach_clear',return_value=True):
             for _ in range(40):first=study.targets(30.,0.)
             self.assertEqual(first[1],0.)
-            self.sc.elapsed+=2.5;self.b.ego_s=120.
+            self.sc.elapsed+=2.5;self.b.ego_s=116.
             middle=study.targets(30.,0.)
             self.assertAlmostEqual(middle[1],-1.75)
-            self.sc.elapsed+=2.5;self.b.ego_s=140.
+            self.sc.elapsed+=2.5;self.b.ego_s=132.
             self.assertEqual(study.targets(30.,0.)[1],-3.5)
             self.sc.elapsed+=20.
-            self.assertEqual(study.lane_offset(120.),-1.75)
-            self.assertEqual(study.steering_offset(120.,0.),-1.75)
+            self.assertEqual(study.lane_offset(116.),-1.75)
+            self.assertEqual(study.steering_offset(116.,0.),-1.75)
 
     def test_acknowledgement_delay_uses_current_interface_language(self):
         self.select('study_widen')

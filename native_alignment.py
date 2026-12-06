@@ -39,6 +39,7 @@ def start_alignment(route,vehicles,snapshot=None):
     """Check actual settled actors against their assigned path before departure."""
     rows=[]
     for item in vehicles:
+        if item.get('staged_intro'):continue
         state=snapshot.find(item['actor'].id) if snapshot else item['actor']
         tr=state.get_transform();point,yaw=route.sample(item['s'],item['offset'])
         distance=math.hypot(tr.location.x-point[0],tr.location.y-point[1])
@@ -95,7 +96,14 @@ def cached_map(bridge):
 
 def actor_route_distance(route,xy,anchor,known=None):
     """Do not clamp a distant traffic actor into ego's +/-80m projection window."""
-    if known is not None:return float(known)
+    if known is not None:return anchor+route_gap(route,float(known),anchor)
     distance,_=route.project(xy,None)
     length=getattr(route,'length',None)
     return anchor+(distance-anchor+length/2)%length-length/2 if length else distance
+
+
+def route_gap(route,other,origin):
+    delta=other-origin
+    if getattr(route,'closed',False):
+        return (delta+route.length/2.)%route.length-route.length/2.
+    return delta

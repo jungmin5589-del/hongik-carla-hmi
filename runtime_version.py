@@ -1,2 +1,2 @@
 """One revision shared by the app and its launcher."""
-REVISION="20261202-dense-flow-indicator-v1"
+REVISION="20261205-lab-final-v16"

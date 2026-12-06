@@ -24,6 +24,31 @@ class Response:
 
 
 class TabletTests(unittest.TestCase):
+    def test_ux_batches_require_full_pairing_and_forward_to_the_verified_backend(self):
+        body={'session_id':'s1','events':[{'event_id':'ux-12345678','kind':'interaction','control':'play'}]}
+        with patch('tablet_navigation.backend',return_value=Response()) as forward:
+            self.assertEqual(self.client.post(self.url+'/api/ux-events',json=body).status_code,401)
+            forward.assert_not_called();self.grant()
+            self.assertEqual(self.client.post(self.url+'/api/ux-events',json=body).status_code,200)
+            forward.assert_called_once_with('/api/ux-events',body=body)
+
+    def test_recorded_cabin_mp3_keeps_pairing_and_byte_ranges(self):
+        import io
+        class AudioResponse(Response):
+            status=206
+            headers={'Content-Type':'audio/mpeg','Content-Length':'3','Content-Range':'bytes 0-2/10','Accept-Ranges':'bytes'}
+            def __init__(self):self.stream=io.BytesIO(b'abc')
+            def read(self,*args):return self.stream.read(*args)
+        path='/api/cabin-audio/drive.mp3'
+        with patch('tablet_navigation.backend',return_value=AudioResponse()) as forward:
+            self.assertNotEqual(self.client.get(self.url+path).status_code,206)
+            forward.assert_not_called()
+            self.grant()
+            result=self.client.get(self.url+path,headers={'Range':'bytes=0-2'})
+            self.assertEqual(result.status_code,206);self.assertEqual(result.content,b'abc')
+            self.assertEqual(result.headers['Content-Range'],'bytes 0-2/10')
+            forward.assert_called_with(path,headers={'Range':'bytes=0-2'},method='GET')
+
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory();self.data=sample()
         self.gateway=Gateway(Path(self.tmp.name),'127.0.0.1',fetcher=lambda:copy.deepcopy(self.data))

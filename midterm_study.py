@@ -394,6 +394,9 @@ class StudyRequests:
             return max(3.,min(approach_kph,max(0.,ds)*1.5)),lateral
         if a=='lateral':return speed,self.target_offset
         if a in ('merge','pass'):
+            flow=getattr(b,'passing_release',None)
+            if sc.profile=='congestion' and flow and not self.lane_started:
+                flow.request_opening((sc.session,self.started_at))
             from fallen_cargo import left_lane_clear
             clear=left_lane_clear(b) and rear_approach_clear(b)
             if clear:self.safe_stable+=self.last_dt
@@ -402,7 +405,7 @@ class StudyRequests:
                 self.lane_started=True;self.lane_start_elapsed=sc.elapsed;self.lane_start_offset=self.offset
                 self.lane_start_s=b.ego_s
             if not self.lane_started:
-                self.feedback='왼쪽 차량이 지나가고 안전한 간격이 생기기를 기다리고 있어요. 아직 차로를 바꾸지 않았어요.'
+                self.feedback='차로를 유지하며 앞차를 따라가고 있어요. 왼쪽 진입 공간이 확보되면 차로를 바꿀게요.'
                 sc.feedback=self.feedback
                 return speed,offset
             self.feedback='확보한 공간을 따라 왼쪽 차로로 천천히 이동하고 있어요.'
@@ -444,9 +447,11 @@ class StudyRequests:
                     summary=self.summary,observed_s=round(self.observed,2),observe_s=0. if self.finish_after_horn else 20.,
                     message=('주행이 끝났어요.' if self.finish_after_horn else '주변 상황을 확인했어요.') if self.phase=='complete' else self.feedback)
 
+    def indicator_requested(self):
+        return self.pending_at is not None and self.action in ('merge','pass') and self.phase in ('queued','applying') and not self.sc.completed
+
     def turn_signal(self):
-        changing=self.action in ('merge','pass') and self.phase=='applying'
-        return 'left' if changing and not self.sc.completed and (not self.lane_started or abs(self.offset-self.target_offset)>.35) else None
+        return 'left' if self.indicator_requested() and (self.phase=='queued' or not self.lane_started or abs(self.offset-self.target_offset)>.35) else None
 
     def public(self):
         sc=self.sc
@@ -455,7 +460,7 @@ class StudyRequests:
                     condition=self.condition,cancellable=not self.finish_after_horn and self.phase in ('queued','applying','observing'),
                     repeatable=self.phase=='observing' and self.action in ('horn','widen','lateral','inspect'),
                     repeat_count=self.repeat_count,view_seen=self.view_seen,service_end=self.service_end,
-                    turn_signal=self.turn_signal(),safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
+                    turn_signal=self.turn_signal(),turn_signal_requested=self.indicator_requested(),safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
                     source='scripted passenger request and physical CARLA state; not live remote assistance')
 
 
@@ -463,7 +468,7 @@ def rear_approach_clear(b):
     """A distant fast vehicle can still close before a lane change finishes."""
     ego_speed=b.ego.get_velocity().length()
     for item in b.vehicles[1:]:
-        if item.get('staged_fast'):continue
+        if item.get('staged_fast') or item.get('staged_intro'):continue
         actor=item['actor'];loc=actor.get_location()
         s=actor_route_distance(b.route,[loc.x,loc.y],b.ego_s,item.get('s'))
         centre,yaw=b.route.sample(s)
@@ -506,6 +511,25 @@ def bay_run_in_clear(route,start,base,stop,offset,obstacles):
     return True
 
 
+def mapped_stop_offsets(route,road_map,distance):
+    """Only actual same-direction shoulder/parking lanes beside the route."""
+    import carla
+    centre,yaw=route.sample(distance)
+    anchor=road_map.get_waypoint(carla.Location(x=float(centre[0]),y=float(centre[1]),z=float(centre[2])))
+    if not anchor:return ()
+    lane=anchor;result=[];seen={anchor.id}
+    for _ in range(5):
+        lane=lane.get_right_lane()
+        if not lane or lane.id in seen or lane.lane_id*anchor.lane_id<=0:break
+        seen.add(lane.id)
+        if lane.lane_type not in (carla.LaneType.Shoulder,carla.LaneType.Parking):break
+        if lane.lane_width>=3.:
+            p=lane.transform.location
+            offset=(p.x-centre[0])*-math.sin(yaw)+(p.y-centre[1])*math.cos(yaw)
+            result.extend((offset,offset-.2,offset+.2))
+    return tuple(result)
+
+
 def find_bay(b):
     if not b or not b.route or not b.world:return None
     import carla
@@ -522,6 +546,8 @@ def find_bay(b):
     for ds in range(25 if small else 65,161,5):
         s=b.ego_s+ds
         if small and s>b.route.length-6.:break
+        if b.profile=='night' and len(getattr(b.route,'lane_offsets',()))==2:
+            offsets=mapped_stop_offsets(b.route,road_map,s)
         for off in offsets:
             valid=True
             for forward in (-4.,0.,4.):

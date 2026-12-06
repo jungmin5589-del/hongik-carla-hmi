@@ -15,6 +15,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('nod
  window.CockpitUpdate(data);assert.equal(fetches,0);docEvents.pointerdown();
  for(let i=0;i<12;i++)await Promise.resolve();
  assert.equal(fetches,1);assert.equal(players.length,1);assert.equal(players[0].calls.at(-1)[0],25);assert.equal(synthetic,0);
+ window.CockpitUpdate({...data,renderer:'CARLA RGB'});
+ assert.equal(fetches,1);assert.equal(players.length,1,'CARLA also uses the verified cabin recording');
+ assert.equal(synthetic,0);assert.equal(sandbox.HongikDrivingAudio.getState().source,'recorded-cabin');
  window.CockpitUpdate({...data,nurec:{...data.nurec,scenario:{completed:true}}});assert(players[0].dead);
  window.CockpitUpdate(data);assert.equal(players.length,2);
  document.visibilityState='hidden';docEvents.visibilitychange();assert(players[1].dead);

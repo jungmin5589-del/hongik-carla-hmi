@@ -1168,9 +1168,9 @@ def make_handler(bridge):
             elif path == '/api/cabin-audio':
                 from cabin_recording import catalog
                 data,content=json.dumps(catalog(),ensure_ascii=False).encode('utf-8'),'application/json; charset=utf-8'
-            elif path == '/api/cabin-audio/drive.mp3':
+            elif path in ('/api/cabin-audio/drive.mp3','/api/cabin-audio/highway.mp3'):
                 from cabin_recording import stream
-                stream(self);return
+                stream(self,highway=urlparse(self.path).path.endswith('/highway.mp3'));return
             elif path.startswith('/api/narration/audio/'):
                 name=path.removeprefix('/api/narration/audio/')
                 try:
@@ -1243,9 +1243,9 @@ def make_handler(bridge):
             self.wfile.write(data)
 
         def do_HEAD(self):
-            if urlparse(self.path).path=='/api/cabin-audio/drive.mp3':
+            if urlparse(self.path).path in ('/api/cabin-audio/drive.mp3','/api/cabin-audio/highway.mp3'):
                 from cabin_recording import stream
-                stream(self,head=True)
+                stream(self,head=True,highway=urlparse(self.path).path.endswith('/highway.mp3'))
             else:self.send_error(404)
 
         def do_POST(self):

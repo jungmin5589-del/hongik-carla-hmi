@@ -28,19 +28,36 @@
   }
   stop(){for(const s of this.active)try{s.stop()}catch{}this.active.clear();this.last=null;this.distance=0}
  }
+ function shouldPlayIndicator(s){
+  const request=s?.study;
+  return !s?.completed&&request?.turn_signal_requested===true&&
+   request.action==='pass'&&['queued','applying'].includes(request.phase);
+ }
  class TurnSignal{
-  constructor(ctx){this.ctx=ctx;this.active=new Set();this.lastBeat=null;this.count=0}
-  update(left,elapsed){
-   if(!left){this.stop();return}
-   const beat=Math.floor(elapsed/.4);if(beat===this.lastBeat)return;this.lastBeat=beat;
+  constructor(ctx){this.ctx=ctx;this.active=new Set();this.count=0;this.timer=null;this.next=null;this.validUntil=0}
+  update(on){
+   if(!on){this.stop();return}
+   this.validUntil=this.ctx.currentTime+3;
+   this.pump();if(this.timer===null)this.timer=setInterval(()=>this.pump(),200);
+  }
+  pump(){
+   const now=this.ctx.currentTime;if(now>=this.validUntil){this.stop();return}
+   // Schedule on the audio clock, not on variable network/render updates.
+   // A bounded lookahead keeps the rhythm when the driving window covers us.
+   this.next=this.next===null?now+.005:Math.max(this.next,now+.005);
+   while(this.next<Math.min(now+1.6,this.validUntil)){
+    this.click(this.next);this.next+=.4;
+   }
+  }
+  click(at){
    const ctx=this.ctx,n=Math.ceil(ctx.sampleRate*.025),buffer=ctx.createBuffer(1,n,ctx.sampleRate),data=buffer.getChannelData(0);
    for(let i=0;i<n;i++)data[i]=(Math.random()*2-1)*Math.exp(-i/(ctx.sampleRate*.003));
    const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
-   source.buffer=buffer;filter.type='bandpass';filter.frequency.value=beat%2?1400:2100;filter.Q.value=.8;gain.gain.value=.24;
+   source.buffer=buffer;filter.type='bandpass';filter.frequency.value=this.count%2?1400:2100;filter.Q.value=.8;gain.gain.value=.24;
    source.connect(filter).connect(gain).connect(ctx.destination);this.active.add(source);this.count++;
-   source.onended=()=>{this.active.delete(source);for(const node of [source,filter,gain])node.disconnect()};source.start();
+   source.onended=()=>{this.active.delete(source);for(const node of [source,filter,gain])node.disconnect()};source.start(at);
   }
-  stop(){this.lastBeat=null;for(const source of this.active)try{source.stop()}catch{}this.active.clear()}
+  stop(){if(this.timer!==null)clearInterval(this.timer);this.timer=null;this.next=null;this.validUntil=0;for(const source of this.active)try{source.stop()}catch{}this.active.clear()}
  }
  class SceneAudio{
   constructor(){
@@ -86,7 +103,7 @@
     if(!running)this.gate.offer(ex?.voice_cue,s.elapsed_s,false);
     this.lastKnock=ex?.knock_count||0;this.lastHorn=s.horn_count||0;this.stop();return;
    }
-   this.indicator?.update(s.study?.turn_signal==='left',s.elapsed_s);
+   this.indicator?.update(shouldPlayIndicator(s),s.elapsed_s);
    const speaking=document.getElementById('research-sohee-audio')?.paused===false;if(speaking)this.lastEnd=performance.now();
    if(s.horn_count>this.lastHorn){if(this.anticipatedHorn!==s.horn_count)this.horn(s.horn_duration_s);this.anticipatedHorn=null}this.lastHorn=s.horn_count||0;
    this.gate.offer(ex?.voice_cue,s.elapsed_s,!c?.actor_retreat);
@@ -102,5 +119,5 @@
   }
   diagnostics(){let rms=0;if(this.meter&&this.outside&&!this.outside.paused){const a=new Float32Array(256);this.meter.getFloatTimeDomainData(a);rms=Math.sqrt(a.reduce((n,v)=>n+v*v,0)/a.length)}return {context:this.ctx?.state||'unarmed',owner:this.lease.isOwner(),voice:this.outside?.dataset.voiceKey||null,url:this.outside?.currentSrc||null,time:this.outside?.currentTime||0,paused:this.outside?.paused??true,rms,error:this.error,footsteps:this.steps?.status||'unarmed',footstepCount:this.steps?.count||0,indicatorClicks:this.indicator?.count||0}}
  }
- const api={AudioLease,Footsteps,TurnSignal,SceneAudio};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HongikSceneSound=api;
+ const api={AudioLease,Footsteps,TurnSignal,SceneAudio,shouldPlayIndicator};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HongikSceneSound=api;
 })(globalThis);

@@ -29,6 +29,21 @@ class PhysicalPassingTests(unittest.TestCase):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_dense_flow_opens_a_window_only_once_per_requested_merge(self):
+        from passing_traffic import PassingRelease,paced_speed
+        flow=PassingRelease(1,batch=0)
+        for actor in range(40):
+            self.assertEqual(flow.destination(500.,100.,[],-35.,17.2),-60.)
+            flow.released(actor)
+        flow.request_opening(('session',23.))
+        self.assertIsNone(flow.destination(500.,100.,[],-35.,17.2))
+        self.assertEqual(flow.destination(500.,100.,[],160.,17.2),-60.)
+        flow.released(41)
+        flow.request_opening(('session',23.))
+        self.assertEqual(flow.destination(500.,100.,[],-35.,17.2),-60.)
+        self.assertLessEqual(paced_speed(10.,25.,30.),10.)
+        self.assertGreaterEqual(paced_speed(25.,25.,65.),24.)
+
     def test_nearby_cars_are_never_repositioned(self):
         from passing_traffic import PassingRelease
         flow=PassingRelease(1)

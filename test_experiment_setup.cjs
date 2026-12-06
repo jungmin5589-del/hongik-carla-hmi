@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict'),m={exports:{}};
+new Function('module',require('node:fs').readFileSync(__dirname+'/experiment_setup.js','utf8'))(m);
+const {RunProgress}=m.exports;
+const p=new RunProgress();p.select(2);
+p.observe({phase:'preparing',experiment_index:2,session:'old',completed:true});assert.equal(p.done.size,0);
+p.observe({phase:'live',experiment_index:1,session:'old',completed:true});assert.equal(p.done.size,0);
+p.observe({phase:'live',experiment_index:2,session:'new',completed:false});assert.equal(p.session,'new');
+p.observe({phase:'live',experiment_index:2,session:'old',completed:true});assert.equal(p.done.size,0);
+p.observe({phase:'live',experiment_index:2,session:'new',completed:true});assert(p.done.has(2));
+const reloaded=new RunProgress(p.json());assert(reloaded.done.has(2));reloaded.reset('next');assert.equal(reloaded.done.size,0);assert.equal(reloaded.current,null);
+console.log('PASS operator progress ignores stale completed trials, follows the real session and resets for the next participant');
