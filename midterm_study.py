@@ -164,8 +164,21 @@ class StudyRequests:
         if action=='study_view_opened':
             self.view_seen=True;self.sc.log('requested_view_exposed',action=self.action,measurement='UI exposure; not gaze')
             return '화면을 표시했어요.'
-        if action=='study_fixed_help':return self.schedule('support',self.sc.session,fixed=True)['feedback']
-        if action=='study_fixed_stop':return self.schedule('safe_stop',self.sc.session,fixed=True)['feedback']
+        if action=='study_fixed_help':
+            self.sc.log('customer_center_unavailable')
+            return '현재 고객센터에 연결할 수 없어요.'
+        if action=='study_fixed_stop':
+            if self.sc.completed or self.finish_after_horn:return self.feedback
+            if self.action=='safe_stop' and self.phase!='idle':return self.feedback
+            if self.phase in ('queued','applying','observing','stopping'):
+                if getattr(self,'protocol',None):self.protocol.stop_watch()
+                self.sc.log('stop_supersedes_request',previous_action=self.action)
+                self.action='safe_stop';self.stop_in_lane=True;self.stop_offset=self.offset
+                self.phase='stopping';self.stopped=0.;self.safe_bay=None
+                self.status='partial';self.feedback='이전 요청을 중단하고 현재 위치에서 감속하고 있어요.'
+                self.summary='차량이 감속해 정차했어요.'
+                return self.feedback
+            return self.schedule('safe_stop',self.sc.session,fixed=True)['feedback']
         if action=='study_repeat':
             if self.phase!='observing' or self.action not in ('horn','widen','lateral','inspect'):
                 raise ValueError('현재 결과에서 반복할 수 있는 요청이 없어요.')
@@ -364,6 +377,7 @@ class StudyRequests:
             if sc.profile=='carpool' and not sc.actor_clear:return 0.,self.offset
             if sc.profile=='yield' and b.pedestrian and not b.pedestrian.cleared():return 0.,self.offset
             ds=self.safe_bay['s']-b.ego_s
+            if self.bay_blocked_s>=10.:return 0.,getattr(self,'bay_hold_offset',self.offset)
             if not path_to_bay_clear(b,self.safe_bay['offset']):
                 self.bay_blocked_s+=self.last_dt
                 if sc.profile in ('congestion','night','fog','rattle'):

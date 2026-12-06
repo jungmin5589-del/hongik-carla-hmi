@@ -12,12 +12,28 @@ class SurveyTests(unittest.TestCase):
   self.store.attach(self.sc,'night','AI_ON');self.store.start('trial1');self.sc.elapsed=35;self.sc.completed=True;self.sc.log('trial_completed',reason='action_outcome')
   self.b=NS(scenario=self.sc,research=self.store,experiment_spec={'ai_enabled':True,'practice':False},condition='B',profile='night')
  def tearDown(self):self.store.close();self.tmp.cleanup()
- def answers(self):return dict(anxiety=3,frustration=4,control=5,understanding=6,notice='yes',fit='na',situation='=not a formula')
+ def answers(self):return dict(anxiety=3,frustration=4,control=5,understanding=6,notice=5,fit=7,situation='=not a formula')
  def test_draft_and_submission_are_joined_to_the_trial(self):
   save(self.store,'trial1',{'situation':'draft'},True);self.assertTrue(pending(self.b))
   r=save(self.store,'trial1',self.answers(),True,True);self.assertIsNotNone(r['submitted_utc']);self.assertFalse(pending(self.b))
   r2=save(self.store,'trial1',dict(self.answers(),anxiety=7),True,True);self.assertEqual(r2['answers']['anxiety'],3)
   self.assertIn("'=not a formula",self.store.export_csv('surveys').decode('utf-8-sig'));self.assertEqual(self.store.list()['trials'][0]['survey_submitted_utc'],r['submitted_utc'])
+ def test_legacy_draft_keeps_original_scale(self):
+  save(self.store,'trial1',{},True)
+  with self.store.db() as db:db.execute("UPDATE surveys SET schema_version='post-drive-v1' WHERE trial_id='trial1'")
+  answers=dict(self.answers(),notice='yes',fit='na')
+  result=current(self.b,dict(session_id='trial1',answers=answers,submit=True))
+  self.assertEqual(result['schema']['version'],'post-drive-v1')
+  self.assertEqual(result['record']['answers']['fit'],'na')
+ def test_current_ratings_and_languages(self):
+  from survey_store import schema
+  from passenger_translations import strings
+  for ai in (False,True):
+   for q in schema(ai)['questions']:
+    self.assertIn(q['kind'],('text','seven'))
+    for lang in ('en','zh'):self.assertIn(q['label'],strings(lang))
+  for bad in ('yes','na',0,8):
+   with self.assertRaises(ValueError):validate(dict(self.answers(),fit=bad),True,True)
  def test_bounds_required_and_unknown_fields(self):
   for values in ({},dict(self.answers(),anxiety=8),dict(self.answers(),control=True),dict(self.answers(),unknown='x')):
    with self.assertRaises(ValueError):save(self.store,'trial1',values,True,True)

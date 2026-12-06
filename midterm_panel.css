@@ -526,3 +526,5 @@ body.passenger-mode.docked #research-maneuver-progress strong{font-size:calc(28*
 body.passenger-mode.docked #research-maneuver-progress p{font-size:calc(20*var(--u))}
 @keyframes maneuver-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.maneuver-spinner{animation:none!important}}
+
+.support-notice{width:min(26rem,88vw);border:0;border-radius:16px;padding:24px;color:#171a20;font:600 18px/1.5 Pretendard,sans-serif}.support-notice::backdrop{background:#15213566}.support-notice h2{margin:0;font-size:22px}.support-notice button{background:#1475e8;color:white;border:0;border-radius:10px;padding:10px 22px;font:inherit}

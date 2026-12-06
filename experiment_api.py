@@ -11,7 +11,7 @@ def request(b,body):
   if p.setting['practice']:
    import re
    number=re.search(r'(?<!\d)(1[6-9]|2\d|30)(?!\d)',text)
-   temperature=number is not None and any(x in text.lower() for x in ('온도','도','temperature','degrees','温度'))
+   temperature=number is not None and any(x in text.lower() for x in ('온도','도','temperature','degrees','温度','度'))
    if not temperature:return dict(supported=False,message='연습에서는 온도를 16~30도로 조절해 보세요. 예: 온도를 22도로 해 줘.')
    degrees=int(number.group(1))
    if body.get('execute'):

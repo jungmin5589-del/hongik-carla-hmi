@@ -3,7 +3,7 @@ import argparse,hashlib,json,shutil,socket,subprocess,sys,uuid,zipfile
 from pathlib import Path,PurePosixPath
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))  # The portable interpreter excludes script directories.
-NAME='Hongik-Lab-Final-20261205'
+NAME='Hongik-Lab-Final-20261206-v17'
 BRANCH='codex/lab-final-20261205'
 TOP={'00_START_EXPERIMENT.bat','01_CHECK_SETUP.bat','02_OPEN_RECORDS.bat','03_LAB_GUIDE.html'}
 PROTECTED={'data-server-py','motion_link.py','62_START_MOTION_PROFILE.bat','START_MOTION_PROFILE.bat','settings','lab.local.json'}
@@ -151,7 +151,7 @@ if errorlevel 1 echo STOPPED: preserve lab changes and check the conflict/error 
 pause
 '''
         (release/filename).write_bytes(bat.replace('\n','\r\n').encode('ascii'))
-    manifest=dict(schema='hongik-lab-final-v1',revision=REVISION,branch=BRANCH,date='2026-12-05',
+    manifest=dict(schema='hongik-lab-final-v1',revision=REVISION,branch=BRANCH,date='2026-12-06',
                   source_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
                   requires_existing_bundle=True,motion_default=False,files=sorted(items,key=lambda i:i['path']))
     (release/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')

@@ -14,6 +14,9 @@ class ProtocolTests(unittest.TestCase):
   self.sc.study.bind(self.b,'B');self.nav=NativeNavigation(self.b);self.sc.tick(31,True,35,24.)
  def tearDown(self):self.sc.events.close();self.tmp.cleanup()
  def req(self,text,execute=False,**extra):return request(self.b,dict(session_id=self.sc.session,text=text,execute=execute,**extra))
+ def test_en_and_zh_passenger_requests(self):
+  for text,action in [('Warn me if it becomes risky','notify'),('Leave more room behind the car ahead','widen'),('和前车再拉开一点距离','widen'),('安全时超车','pass')]:
+   self.assertEqual(self.req(text)['action'],action)
  def test_proposal_never_executes(self):
   r=self.req('앞차랑 거리 더 넓혀 줘');self.assertEqual(r['action'],'widen');self.assertEqual(self.sc.study.phase,'idle')
   self.req('앞차랑 거리 더 넓혀 줘',True);self.assertEqual(self.sc.study.phase,'queued')

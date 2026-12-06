@@ -76,6 +76,22 @@ let voiceEnabled=true;try{
  }
 }catch{}
 addEventListener('hongik-voice-enabled',e=>{voiceEnabled=Boolean(e.detail);try{localStorage.setItem('nurec-sohee-enabled',String(voiceEnabled))}catch{}if(!voiceEnabled)stopSpeech()});
+// Multiple visible navigation windows can share one speaker. Only its owner narrates.
+let releaseOutput=null,requestingOutput=false,nextOutputCheck=0;
+function syncOutput(){
+ const eligible=!window.hongikVoiceMuted&&!document.hidden;
+ if(!eligible){releaseOutput?.();releaseOutput=null;return}
+ if(!navigator.locks||releaseOutput||requestingOutput||performance.now()<nextOutputCheck)return;
+ nextOutputCheck=performance.now()+500;
+ requestingOutput=true;
+ navigator.locks.request('hongik-drive-narrator',{ifAvailable:true},async lock=>{
+  if(!lock||document.hidden||window.hongikVoiceMuted)return;
+  await new Promise(resolve=>{releaseOutput=resolve});
+ }).catch(()=>{}).finally(()=>{requestingOutput=false});
+}
+window.HongikNarratorAllowed=()=>!document.hidden&&!window.hongikVoiceMuted&&(!navigator.locks||Boolean(releaseOutput));
+document.addEventListener('visibilitychange',()=>{syncOutput();if(document.hidden)stopSpeech()});
+addEventListener('pagehide',()=>{releaseOutput?.();releaseOutput=null;stopSpeech()});
 const voiceClient=crypto.randomUUID();
 const voiceChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('nurec-hongik-sohee'):null;
 if(voiceChannel)voiceChannel.onmessage=message=>{if(message.data?.claim!==voiceClient)stopSpeech()};
@@ -86,9 +102,9 @@ function stopSpeech(){
 }
 function readExplanation(){
  window.HongikFeedback?.stop();
- stopSpeech();if(!voiceEnabled)return;
+ stopSpeech();if(!window.HongikNarratorAllowed()||!voiceEnabled||document.querySelector('#post-drive-survey[open]'))return;
  const voice=event?.narration;
- if(!voice?.cached||(!/^\/api\/(?:english-audio|chinese-audio)\/[a-z_]+\.wav$/.test(voice.url||'')&&!/^\/api\/narration\/audio\/(blockade|congestion|night|fog|normal|complete|yield|city_yield|city_carpool|city_rattle|city_fog|city_cargo)\.wav$/.test(voice.url||''))){
+ if(!voice?.cached||(!/^\/(?:api|m)\/(?:english-audio|chinese-audio)\/[a-z_]+\.wav$/.test(voice.url||'')&&!/^\/api\/narration\/audio\/(blockade|congestion|night|fog|normal|complete|yield|city_yield|city_carpool|city_rattle|city_fog|city_cargo)\.wav$/.test(voice.url||''))){
   $('research-voice-status').textContent='음성을 준비하지 못했어요.';return;
  }
  const turn=speechTurn;voiceChannel?.postMessage({claim:voiceClient});
@@ -100,7 +116,7 @@ function readExplanation(){
   const playback=player.play();playback?.catch(()=>{if(turn===speechTurn){stopSpeech();$('research-voice-status').textContent='다시 듣기를 눌러 주세요.'}});
  }catch{stopSpeech();$('research-voice-status').textContent='음성을 재생하지 못했어요.'}
 }
-window.HongikStudyVoice={read:readExplanation};
+window.HongikStudyVoice={read:readExplanation,stop:stopSpeech};
 
 // Order open/choice/cancel/close acknowledgements; execute remains explicit.
 function post(action,details={}){
@@ -278,8 +294,34 @@ async function execute(){
  }catch(error){if(isCurrent(token)){phase='options';selected=null;showError(error)}}
  finally{if(isCurrent(token)){busy=false;render()}}
 }
-function fixedRequest(action,label){if(busy||!event||event.pending)return;selected={action,label,fixed:true};phase='confirm';dialogReady=true;optionsReady=false;dialog.hidden=false;endingDismissed=true;$('research-confirm-copy').textContent=label+'을 실행할까요? '+(action==='study_fixed_help'?'지원 요청을 기록하며, 실제 상담원 연결은 보장되지 않아요.':'정차할 공간을 확인한 뒤 서서히 이동해요.')+' 실행 전까지 취소할 수 있어요.';render();execute();}
-$('research-fixed-help').onclick=()=>fixedRequest('study_fixed_help','도움 요청');$('research-fixed-stop').onclick=()=>fixedRequest('study_fixed_stop','정차 요청');
+const supportNotice=document.createElement('dialog');
+supportNotice.className='support-notice';supportNotice.innerHTML='<h2>고객센터</h2><p>현재 고객센터에 연결할 수 없어요.</p><button type="button">확인</button>';
+document.body.append(supportNotice);
+supportNotice.querySelector('button').onclick=()=>supportNotice.close();
+$('research-fixed-help').onclick=()=>{if(!supportNotice.open)supportNotice.showModal();record('study_fixed_help')};$('research-fixed-stop').onclick=()=>{
+ if(!stopNotice.open){stopMessage.textContent='차량이 주변을 확인한 뒤 감속해 정차해요.';stopConfirm.hidden=false;stopNotice.showModal()}
+};
+const stopNotice=document.createElement('dialog');stopNotice.className='support-notice';
+stopNotice.innerHTML='<h2>정차 요청</h2><p role="status"></p><button type="button">계속 주행</button> <button type="button">정차 요청 보내기</button>';
+document.body.append(stopNotice);
+const stopMessage=stopNotice.querySelector('p'),[stopDismiss,stopConfirm]=stopNotice.querySelectorAll('button');
+stopDismiss.onclick=()=>stopNotice.close();
+stopConfirm.onclick=async()=>{
+ const sid=session?.session_id;stopConfirm.disabled=true;
+ try{
+  const queued=await post('study_fixed_stop',{choice:'study_fixed_stop'});
+  for(let i=0;i<40&&session?.session_id===sid;i++){
+   const url='/api/reply?session='+encodeURIComponent(queued.session_id)+'&id='+encodeURIComponent(queued.command_id);
+   const reply=await(await fetch(url,{cache:'no-store'})).json();
+   if(session?.session_id!==sid)return;
+   if(reply.accepted===false)throw Error(reply.message);
+   if(reply.accepted){stopNotice.close();return}
+   await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw Error('차량 응답을 확인하지 못했습니다. 현재 상태를 확인해 주세요.');
+ }catch(error){if(session?.session_id===sid)stopMessage.textContent=error.message}
+ finally{stopConfirm.disabled=false}
+};
 $('research-maintain').onclick=()=>choose((event?.options||[]).find(o=>o.action==='study_maintain'));
 $('research-pending-cancel').onclick=async()=>{try{await post('study_cancel_pending');close();}catch(error){showError(error)}};
 $('research-repeat').onclick=async()=>{try{await post('study_repeat');viewAcknowledged=false;}catch(error){showError(error)}};
@@ -320,6 +362,10 @@ window.addEventListener?.('nurec-exit',stopSpeech);
 window.addEventListener?.('hongik-feedback-speaking',stopSpeech);
 window.CockpitUpdate=data=>{
  previous?.(data);
+ const setting=data.experiment;
+ window.hongikVoiceMuted=Boolean(setting?.voice_output&&setting.voice_output!==(window.HONGIK_TABLET?'tablet':'pc'));
+ syncOutput();
+ if(window.hongikVoiceMuted){stopSpeech();window.HongikFeedback?.stop()}
  const next=data.session?.navigation?.research_event;
  const live=Boolean(next&&data.connected&&['ready','running'].includes(data.session?.stage));
  linkLive=live;
@@ -333,8 +379,8 @@ window.CockpitUpdate=data=>{
  root.hidden=!live;document.body.classList.toggle('research-driving',live);
  if(!live){hideNotice();stopSpeech();generation++;dialog.hidden=true;seen=null;session=null;current=null;event=null;busy=false;opening=false;dialogReady=false;optionsReady=false;return}
  if(session?.session_id!==data.session.session_id){
-  hideNotice();endingDismissed=false;viewAcknowledged=false;
-  stopSpeech();
+  if(supportNotice.open)supportNotice.close();if(stopNotice.open)stopNotice.close();hideNotice();endingDismissed=false;viewAcknowledged=false;
+  clearTimeout(explanationTimer);stopSpeech();
   generation++;seen=null;unread=false;phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;
   dialog.hidden=true;localFeedback='';feedbackBaseline='';signature=null;launch.setAttribute('aria-expanded','false');
  }
@@ -562,7 +608,7 @@ document.querySelector('.map-panel')?.append(pane);
 const foot=document.querySelector('footer');
 const help=document.createElement('button');help.id='footer-help';help.type='button';help.textContent='고객센터 연결';
 const music=document.createElement('button');music.id='footer-music';music.type='button';music.setAttribute('aria-label','음악');music.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11M3 11h11M3 16h7M18 4v12.5a2.5 2.5 0 1 1-2-2.45V4h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span id="footer-track"></span>';
-const stop=document.createElement('button');stop.id='footer-stop';stop.type='button';stop.textContent='길가에 정차';
+const stop=document.createElement('button');stop.id='footer-stop';stop.type='button';stop.textContent='정차 요청';
 foot?.prepend(help);foot?.append(music,stop);
 const open=()=>{const l=$('research-launch');if(l&&$('research-dialog')?.hidden)l.click()};
 $('sc-open').onclick=open;$('pane-open').onclick=open;

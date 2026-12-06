@@ -1034,10 +1034,11 @@ def handler(bridge):
                     from survey_store import current
                     with bridge.lock:self.send(current(bridge))
                 elif path=='/admin/api/survey':
-                    from survey_store import read,schema
+                    from survey_store import read,schema,VERSION
                     trial=parse_qs(urlparse(self.path).query).get('trial',[''])[0]
                     with bridge.research.db() as db:row=db.execute('SELECT condition FROM trials WHERE id=?',(trial,)).fetchone()
-                    self.send(dict(record=read(bridge.research,trial),schema=schema(not row or row['condition'] not in ('A','AI_OFF'))))
+                    record=read(bridge.research,trial)
+                    self.send(dict(record=record,schema=schema(not row or row['condition'] not in ('A','AI_OFF'),(record or {}).get('schema_version',VERSION))))
                 elif path=='/experiment-ui.js':self.send((ROOT/'experiment_ui.js').read_bytes(),'application/javascript')
                 elif path.startswith('/api/stt'):
                     from stt_proxy import proxy_get
@@ -1201,6 +1202,9 @@ def handler(bridge):
                     if 'experiment_index' in body:
                         from experiment_protocol import spec
                         setting=spec(body['experiment_index'],body.get('option_order',0))
+                        setting['language']=body.get('language','ko')
+                        setting['voice_output']=body.get('voice_output','pc')
+                        if setting['language'] not in ('ko','en','zh') or setting['voice_output'] not in ('pc','tablet'):raise ValueError('Invalid participant language or audio output')
                         body.update(profile=setting['profile'],condition='B' if setting['ai_enabled'] else 'A',presentation='midterm')
                     profile=body.get('profile')
                     if profile not in PROFILES:raise ValueError('시나리오를 선택해 주세요.')
@@ -1219,7 +1223,7 @@ def handler(bridge):
                         bridge.pending.put(('profile',profile))
                     self.send({'accepted':True})
                     if body.get('open_navigation') is True:
-                        threading.Thread(target=webbrowser.open,args=('http://127.0.0.1:8774/navigation?voice=1',),daemon=True).start()
+                        threading.Thread(target=webbrowser.open,args=('http://127.0.0.1:8774/navigation?voice=1&lang='+bridge.language,),daemon=True).start()
                 elif self.path=='/api/command':self.send(bridge.navigation.command(body))
                 elif self.path=='/api/shutdown':
                     if body.get('confirm')!='stop-owned-app':raise ValueError('Invalid shutdown request')

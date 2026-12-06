@@ -157,7 +157,7 @@ def post(h,gateway,body):
                 raise ValueError('현재 주행에서 다시 요청해 주세요.')
             clean=body
         elif path=='/api/stt/transcribe':
-            if set(body)-{'audio','language'} or not isinstance(body.get('audio'),str):raise ValueError('녹음 요청을 확인해 주세요.')
+            if set(body)-{'audio','language','purpose'} or not isinstance(body.get('audio'),str):raise ValueError('녹음 요청을 확인해 주세요.')
             clean=body
         elif path=='/api/participant':
             if set(body)-{'name','language'}:raise ValueError('참가자 입력을 확인해 주세요.')
