@@ -707,6 +707,12 @@ function update(d){
  const typing=!document.querySelector('#experiment-request form')?.hidden||!$('experiment-confirm')?.hidden;
  body.classList.toggle('typing',Boolean(typing));
 }
-function install(){body.classList.add('docked');const prev=window.CockpitUpdate;window.CockpitUpdate=d=>{prev?.(d);if(!d?.connected)return;data=d;try{update(d)}catch(e){console.warn('docked layout',e)}};setTimeout(()=>dispatchEvent(new Event('resize')),100)}
+function install(){body.classList.add('docked');const prev=window.CockpitUpdate;window.CockpitUpdate=d=>{prev?.(d);if(!d?.connected)return;data=d;try{update(d)}catch(e){console.warn('docked layout',e)};requestAnimationFrame(hmiReady)};setTimeout(()=>dispatchEvent(new Event('resize')),100)}
+// Apply the passenger or operator class and the docked layout as soon as this script runs. The install
+// functions above wait for window load, and until then the old course_ui cockpit used to paint first.
+// midterm_panel.css keeps the page hidden until the first connected state is drawn (or 2 s at most),
+// so a reload does not flash the empty 연결 대기 frame either.
+const hmiReady=()=>document.documentElement.classList.add('hmi-ready');
+{const op=sessionStorage.getItem('hongik-operator')==='1';body.classList.toggle('operator-mode',op);body.classList.toggle('passenger-mode',!op);body.classList.add('docked');setTimeout(hmiReady,2000)}
 if(document.readyState==='complete')install();else window.addEventListener('load',install);
 })();

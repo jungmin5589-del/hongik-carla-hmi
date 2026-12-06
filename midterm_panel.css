@@ -866,3 +866,9 @@ body.passenger-mode.docked #survey-gate-go:focus-visible{outline:3px solid #91aa
 html,body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x pan-y}
 img,svg,canvas,a{-webkit-user-drag:none}
 input,textarea,select,[contenteditable="true"]{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}
+
+/* First paint: hide the page until midterm_panel.js has set passenger-mode and docked, so the old course_ui
+ * cockpit layout never flashes on reload. The 3 s reveal is a fallback if the script fails. */
+html:not(.hmi-ready){background:#fff}
+html:not(.hmi-ready) body{visibility:hidden;animation:hmi-reveal 0s 3s forwards}
+@keyframes hmi-reveal{to{visibility:visible}}
