@@ -861,3 +861,8 @@ body.passenger-mode.docked #survey-gate-go{width:calc(420*var(--px));height:calc
 body.passenger-mode.docked #survey-gate-go:active{transform:scale(.98)}
 body.passenger-mode.docked #survey-gate-go:focus-visible{outline:3px solid #91aaff;outline-offset:4px}
 @media(prefers-reduced-motion:reduce){#survey-gate,body.passenger-mode.docked #survey-gate-go{animation:none}}
+
+/* Touch display guard: no long-press callout, text selection, image drag or zoom gestures. Inputs keep selection. */
+html,body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x pan-y}
+img,svg,canvas,a{-webkit-user-drag:none}
+input,textarea,select,[contenteditable="true"]{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}

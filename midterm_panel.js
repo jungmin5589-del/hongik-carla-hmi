@@ -1,6 +1,17 @@
 /* Click-only Hongik: invitation -> explanation and choices -> confirm -> feedback.
  * Authentic cached Sohee only; no microphone, wake-word or voice inference.
  */
+// Touch display guard (passenger screens only): long press must stay a tap, not a context menu or text
+// selection, and the page must not zoom (pinch, double tap, Ctrl+wheel, Ctrl +/-/0). Inputs keep selection.
+(()=>{if(window.__touchGuard)return;window.__touchGuard=true;
+const editable=t=>t?.closest?.('input,textarea,select,[contenteditable="true"]'),opt={passive:false,capture:true};
+const vp=document.querySelector('meta[name="viewport"]');if(vp)vp.content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
+for(const type of ['contextmenu','selectstart','dragstart'])addEventListener(type,e=>{if(!editable(e.target))e.preventDefault()},true);
+for(const type of ['gesturestart','gesturechange','gestureend'])addEventListener(type,e=>e.preventDefault(),opt);
+addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},opt);
+addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},opt);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','=','-','_','0'].includes(e.key))e.preventDefault()},true);
+})();
 (()=>{
 'use strict';
 const root=document.createElement('div');root.id='research-ui';root.hidden=true;

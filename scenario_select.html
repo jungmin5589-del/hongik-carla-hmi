@@ -1,5 +1,9 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>실험 시나리오 선택</title>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><title>실험 시나리오 선택</title>
 <style>
+/* Touch display guard: no long-press callout, text selection, image drag or zoom gestures. Inputs keep selection. */
+html,body{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-x pan-y}
+img,svg,canvas,a{-webkit-user-drag:none}
+input,textarea,select,[contenteditable="true"]{-webkit-touch-callout:default;-webkit-user-select:text;user-select:text}
 @font-face{font-family:Pretendard;src:url('/vendor/PretendardVariable.woff2') format('woff2');font-weight:100 900;font-display:swap}
 /* Same rules as the final tab screens: Pretendard, #1d1d1f / #6e6e73 text, #0071e3 primary, #c5c5c5 inactive,
  * white cards with the .8px #dce3ee line and 14px corners. var(--px) is one Figma px at 2048 x 1111. */
@@ -38,6 +42,17 @@ button:focus-visible,input:focus-visible{outline:3px solid #91aaff;outline-offse
  <p id="status" role="status"></p>
 </main>
 <script>
+// Touch display guard (passenger screens only): long press must stay a tap, not a context menu or text
+// selection, and the page must not zoom (pinch, double tap, Ctrl+wheel, Ctrl +/-/0). Inputs keep selection.
+(()=>{if(window.__touchGuard)return;window.__touchGuard=true;
+const editable=t=>t?.closest?.('input,textarea,select,[contenteditable="true"]'),opt={passive:false,capture:true};
+const vp=document.querySelector('meta[name="viewport"]');if(vp)vp.content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
+for(const type of ['contextmenu','selectstart','dragstart'])addEventListener(type,e=>{if(!editable(e.target))e.preventDefault()},true);
+for(const type of ['gesturestart','gesturechange','gestureend'])addEventListener(type,e=>e.preventDefault(),opt);
+addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},opt);
+addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},opt);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','=','-','_','0'].includes(e.key))e.preventDefault()},true);
+})();
 // A to D only show letters; they map to the experiment trials (index in study.experiment.trials):
 // A = S1 congestion, AI off (1)  B = S2 night, AI off (3)  C = S1 congestion, AI on (2)  D = S2 night, AI on (4)
 const RUNS={A:1,B:3,C:2,D:4};
