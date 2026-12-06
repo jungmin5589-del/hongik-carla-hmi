@@ -143,7 +143,8 @@ class StudyRequests:
         # acknowledgement plays alongside it. Fixed buttons and typed or spoken requests keep the voice-length wait.
         passenger_option=not fixed and not direct
         self.request_delay=0. if action=='horn' or passenger_option else self.ack_delays[(language,action)] if (language,action) in self.ack_delays else intent_delay(action,language)
-        self.feedback=INTENT_LINES[INTENT_ACTIONS[action]][0]+' 실행 전까지 취소할 수 있어요.'
+        # highbeam has no recorded acknowledgement line, so it only gets the cancel hint.
+        intent_key=INTENT_ACTIONS.get(action);self.feedback=(INTENT_LINES[intent_key][0]+' ' if intent_key else '')+'실행 전까지 취소할 수 있어요.'
         self.summary='';self.status=None;self.cancelled=False;self.view_seen=False
         self.safe_checked=False;self.safe_bay=None;self.lane_started=False;self.safe_stable=0.;self.stopped=0.;self.observed=0.
         sc.log('request_queued',action=action,countdown_s=self.request_delay,condition=self.condition,fixed_button=fixed)
@@ -191,7 +192,8 @@ class StudyRequests:
         self.dispatching=True
         try:
             native=profile in ('congestion','night','fog')
-            original=(native and action in ('horn','widen','inspect','maintain')) or (profile=='cargo') or (profile=='rattle' and action in ('inspect','safe_stop','maintain')) or (profile=='carpool' and action in ('relocate','maintain'))
+            # S1 high beam reuses NativeScenario's two-flash high beam (CARLA ego light and the HUD mark).
+            original=(native and action in ('horn','widen','inspect','maintain')) or (profile=='congestion' and action=='highbeam') or (profile=='cargo') or (profile=='rattle' and action in ('inspect','safe_stop','maintain')) or (profile=='carpool' and action in ('relocate','maintain'))
             # Original implementations validate their own action and update physical targets.
             if original:
                 mapped='safe_stop' if profile=='rattle' and action=='safe_stop' else action
@@ -220,6 +222,7 @@ class StudyRequests:
                 sc.last_action='relocate';sc.actor_retreat=True
         self.feedback={
           'horn':'경적을 한 번 울리고 주행을 종료해요.',
+          'highbeam':'상향등을 두 번 점멸하고 주변 흐름을 확인합니다.',
           'widen':'서서히 감속해 앞차와의 간격을 넓히고 있어요.',
           'lateral':'차로 안에서 옆 트럭과의 간격을 넓히고 있어요.',
           'merge':'왼쪽 차로의 안전한 틈을 기다리고 있어요.',
@@ -302,6 +305,7 @@ class StudyRequests:
         sc=self.sc;b=self.bridge;a=self.action
         if getattr(sc,'collision_count',0):return speed<.5,'collision'
         if a=='horn':return age>=3.,'achieved'
+        if a=='highbeam':return bool(sc.action_complete) and sc.highbeam_at is not None,'achieved'
         if a=='widen':return sc.gap>=getattr(self,'gap_goal',sc.desired_gap)-.8,'achieved'
         if a=='lateral':return abs(self.offset-self.target_offset)<.25 and age>=3.,'achieved'
         if a=='slow':return speed<=13. and age>=4.,'achieved'
@@ -433,6 +437,7 @@ class StudyRequests:
             return '확인한 정차 공간으로 이동해 멈췄어요.'+(' 이용을 마칠 수 있어요.' if a=='end_ride' else ' 주변 상황을 확인하고 있어요.')
         return {
           'horn':'경적을 한 번 울렸어요. 앞차의 움직임을 살피며 주행했어요.',
+          'highbeam':'상향등을 두 번 점멸하고 주변 흐름을 확인했어요.',
           'widen':f'감속해 앞차와 약 {sc.desired_gap:g}m 간격을 확보했어요.',
           'lateral':'차로 안에서 옆 트럭과의 간격을 넓혔어요.',
           'merge':'1차로 상태를 확인 후 차선을 변경했어요' if sc.profile=='congestion' else '왼쪽 차로의 공간을 확인하고 차로를 변경했어요.',

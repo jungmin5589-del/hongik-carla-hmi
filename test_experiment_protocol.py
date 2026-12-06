@@ -67,6 +67,22 @@ class ProtocolTests(unittest.TestCase):
   self.assertEqual(traffic_targets('congestion',55),(90.,0.))
   self.assertGreater(traffic_targets('congestion',10)[0],traffic_targets('congestion',85)[0])
   for t in (10,15,25,30,40,45):self.assertLess(abs(traffic_targets('night',t+.001)[1]-traffic_targets('night',t-.001)[1]),.01)
+ def test_s1_cards_follow_final_copy_and_high_beam_runs(self):
+  self.assertEqual([o['label'] for o in options('congestion',0)],['서행 상태 유지하기','1차로로 차선 변경하기','앞차에 상향등 깜빡이기'])
+  self.assertEqual([o['action'] for o in options('congestion',1)],['study_highbeam','study_widen','study_merge'])
+  self.assertEqual([o['label'] for o in options('night',0)],['안전거리 넓혀 유지하기','옆 차로로 추월하기','앞차에 경적 울리기'])
+  tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup);sc=StudyNative('congestion',Path(tmp.name)/'events.jsonl');self.addCleanup(sc.events.close)
+  b=NS(scenario=sc,profile='congestion',presentation='midterm',condition='B',experiment_spec=spec(2),lock=threading.RLock(),ego=None,state={},command={'mode':'auto'})
+  sc.study.bind(b,'B');nav=NativeNavigation(b);sc.onset=True;sc.onset_monotonic=0.;sc.dialog_open=True
+  self.assertIn('study_highbeam',{x['action'] for x in nav.options()})
+  sc.study.schedule('highbeam',sc.session);self.assertEqual(sc.study.request_delay,0.)
+  sc.study.tick(.1,True);self.assertEqual(sc.study.phase,'applying');self.assertIsNotNone(sc.highbeam_at)
+  sc.tick(.5,True,30,10.);self.assertTrue(sc.public()['high_beam']['on'])
+  sc.tick(1.5,True,30,10.);sc.study.tick(.1,True)
+  self.assertEqual(sc.study.phase,'observing');self.assertEqual(sc.study.status,'achieved')
+  self.assertEqual(sc.study.summary,'상향등을 두 번 점멸하고 주변 흐름을 확인했어요.')
+ def test_horn_is_not_an_s1_card_any_more(self):
+  self.assertNotIn('horn',{o['action'][6:] for o in options('congestion')})
  def test_disconnected_state_is_safe(self):self.assertEqual(self.sc.study.protocol.enrich({'connected':False}),{'connected':False})
 
 if __name__=='__main__':unittest.main()
