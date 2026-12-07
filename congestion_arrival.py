@@ -17,14 +17,18 @@ def arrival_plan(vehicles,ego_s,ego_speed_kph):
             while any(abs(ego_s+relative-s)<clearance for s in occupied):relative-=spacing
             seed=min(92.,max(60.,ego_speed_kph+30.)) if lane==-1 else min(65.,max(45.,ego_speed_kph+15.))
             result.append(dict(item=v,s=ego_s+relative,speed_kph=seed))
-            occupied.append(ego_s+relative);relative-=spacing
+            occupied.append(ego_s+relative)
+            if v.get('natural_flow') and index+1<len(fleet):
+                rear=fleet[index+1]
+                spacing=v['extent'].x+rear['extent'].x+rear['traffic_gap_m']
+            relative-=spacing
     return result
 
 
 def traffic_readiness(vehicles,ego_s,elapsed,frame=None):
     active=[v for v in vehicles if not v.get('staged_intro') and not v.get('staged_fast') and
             (frame is None or v.get('recycle_until_frame',-1)<frame)]
-    left_offsets=[v['s']-ego_s for v in active if v['role']=='fast']
+    left_offsets=[v['s']-ego_s for v in active if v['role']=='fast' and v.get('merge_progress',0.)<.25]
     left=sum(-35.<d<90. for d in left_offsets)
     left_front=any(-5.<d<35. for d in left_offsets)
     left_rear=any(-35.<d<=-5. for d in left_offsets)

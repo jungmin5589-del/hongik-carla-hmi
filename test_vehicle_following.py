@@ -22,12 +22,12 @@ class FollowingTests(unittest.TestCase):
   self.assertEqual(convoy_limits(members,14.),(13.5,False))
  def test_long_reentry_gap_does_not_command_a_sudden_stop_in_front(self):
   from traffic_intro import convoy_speed
-  self.assertAlmostEqual(convoy_speed(14.,12.,65.,100.),13.7)
-  self.assertLessEqual(convoy_speed(5.,12.,65.,100.),5.)
+  self.assertAlmostEqual(convoy_speed(14.,12.,65.,130.),13.7)
+  self.assertLessEqual(convoy_speed(5.,12.,65.,130.),5.)
  def test_right_columns_have_one_steady_cruise_and_left_does_not_wait_for_tail(self):
   from traffic_intro import large_vehicle_speed
   from passing_traffic import paced_speed
-  self.assertEqual({large_vehicle_speed(lane,i,t) for lane in (1,2) for i in range(10) for t in (75,100,200,300)},{50.})
+  self.assertEqual({large_vehicle_speed(lane,i,t) for lane in (1,2) for i in range(10) for t in (105,130,200,300)},{50.})
   self.assertEqual(paced_speed(25.,8.,60.),25.)
  def test_one_meter_stimulus_tracks_a_moving_leader_without_forced_stop(self):
   for profile in ('congestion','night'):

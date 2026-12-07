@@ -14,7 +14,7 @@ class IntroTests(unittest.TestCase):
     before=lead_targets(profile,t-.001);after=lead_targets(profile,t+.001)
     self.assertLess(abs(before[0]-after[0]),.015);self.assertLess(abs(before[1]-after[1]),.01)
   self.assertEqual(following_gap('congestion',60),65.)
-  self.assertEqual(following_gap('congestion',75),1.)
+  self.assertEqual(following_gap('congestion',105),5.)
   self.assertEqual(following_gap('night',45),1.)
   self.assertEqual(cruise_speed('congestion',True),35.)
  def test_pausing_does_not_advance_onset(self):
@@ -37,13 +37,13 @@ class IntroTests(unittest.TestCase):
       sc.tick(.6,True,20,1.5);self.assertTrue(sc.onset)
       at=sc.onset_elapsed;sc.tick(3.,True,20,12.);self.assertTrue(sc.onset);self.assertEqual(sc.onset_elapsed,at)
     finally:sc.events.close()
- def test_s1_has_no_alert_before_one_minute_even_if_already_close(self):
+ def test_s1_has_no_alert_before_ninety_seconds_even_if_already_close(self):
   with tempfile.TemporaryDirectory() as d:
    sc=NativeScenario('congestion',Path(d)/'close.jsonl')
    try:
-    sc.tick(59.9,True,90.,1.);self.assertFalse(sc.onset)
-    sc.tick(20.,False,0.,1.);self.assertEqual(sc.elapsed,59.9)
-    sc.tick(.2,True,30.,6.);self.assertFalse(sc.onset)
+    sc.tick(89.9,True,90.,1.);self.assertFalse(sc.onset)
+    sc.tick(20.,False,0.,1.);self.assertEqual(sc.elapsed,89.9)
+    sc.tick(.2,True,30.,7.);self.assertFalse(sc.onset)
     sc.tick(1.4,True,30.,1.);self.assertFalse(sc.onset)
     sc.tick(.2,True,30.,1.);self.assertTrue(sc.onset)
    finally:sc.events.close()
@@ -52,7 +52,7 @@ class IntroTests(unittest.TestCase):
    sc=NativeScenario('congestion',Path(d)/'arrival.jsonl')
    try:
     sc.traffic_readiness={'ready':False}
-    sc.tick(80.,True,20.,1.5);self.assertFalse(sc.onset)
+    sc.tick(110.,True,20.,5.);self.assertFalse(sc.onset)
     self.assertEqual(sc.close_following_s,0.)
     sc.traffic_readiness={'ready':True}
     sc.tick(1.,True,20.,1.5);self.assertFalse(sc.onset)

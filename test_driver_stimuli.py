@@ -45,9 +45,9 @@ class LargeVehicleTests(unittest.TestCase):
   from traffic_intro import convoy_speed
   self.assertEqual(convoy_speed(14.,8.,18.,29.9),14.)
   self.assertEqual(convoy_speed(14.,8.,18.,59.9),14.)
-  self.assertLess(convoy_speed(14.,8.,18.,75.),8.)
-  self.assertGreater(convoy_speed(14.,8.,14.,75.),9.)
-  self.assertEqual(convoy_speed(0.,12.,12.,75.),0.)
+  self.assertLess(convoy_speed(14.,8.,18.,105.),14.)
+  self.assertGreater(convoy_speed(14.,8.,14.,105.),9.)
+  self.assertEqual(convoy_speed(0.,12.,12.,105.),0.)
  def test_dense_passing_lanes_keep_full_truck_clearance(self):
   a=large_vehicle_positions(1);b=large_vehicle_positions(2)
   self.assertEqual(len(a),10);self.assertEqual(len(b),10)

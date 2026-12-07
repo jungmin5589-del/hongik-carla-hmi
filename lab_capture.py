@@ -1,5 +1,5 @@
 """Three real camera orientations. Only a shared CARLA frame is published."""
-import io,json,queue,threading,zipfile,uuid,math
+import io,json,queue,threading,zipfile,uuid,math,time
 from lab_settings import view_yaws
 
 def inspection_jpeg(data,fov,target=55.):
@@ -12,7 +12,8 @@ def inspection_jpeg(data,fov,target=55.):
     out=io.BytesIO();im.save(out,format='JPEG',quality=88);return out.getvalue()
 
 class FrameBundle:
-    def __init__(self):
+    def __init__(self,on_encoded=None):
+        self.on_encoded=on_encoded;self.completed_times=[];self.completed_count=0
         self.condition=threading.Condition();self.pending={};self.frame=-1;self.zip=None;self.closed=False;self.token=uuid.uuid4().hex
     def publish(self,view,frame,data):
         if view not in ('left','center','right'):raise ValueError('Invalid rig view')
@@ -26,8 +27,16 @@ class FrameBundle:
                 with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_STORED) as z:
                     z.writestr('frame.json',json.dumps(dict(frame=frame,token=self.token)))
                     for name in ('left','center','right'):z.writestr(name+'.jpg',parts[name])
+                now=time.monotonic();self.completed_times=[t for t in self.completed_times if now-t<3.];self.completed_times.append(now);self.completed_count+=1
                 self.frame=frame;self.zip=out.getvalue()
                 self.pending={k:v for k,v in self.pending.items() if k>frame};self.condition.notify_all()
+        if self.on_encoded:self.on_encoded(view,frame)
+    def stats(self):
+        with self.condition:
+            times=list(self.completed_times);span=times[-1]-times[0] if len(times)>1 else 0.
+            return dict(completed=self.completed_count,frame=self.frame,
+                        bundled_fps=round((len(times)-1)/span,1) if span else 0.,
+                        max_bundle_interval_ms=round(max((b-a for a,b in zip(times,times[1:])),default=0.)*1000,2))
     def after(self,frame,timeout=1.):
         with self.condition:
             self.condition.wait_for(lambda:self.frame>frame or self.closed,timeout)
@@ -39,7 +48,12 @@ class LabCapture:
     def __init__(self,world,ego,cfg,receive_center,camera_rgb=None):
         import carla
         self.frames=FrameBundle();self.stop=threading.Event();self.cameras={};self.queues={v:queue.Queue(maxsize=1) for v in ('left','right')}
-        self.config=cfg;self.camera_rgb=camera_rgb
+        self.config=cfg;self.camera_rgb=camera_rgb;self.gate=None
+        callbacks={'center':receive_center,**{name:self.receiver(name) for name in self.queues}}
+        if cfg.get('coherent_capture'):
+            from rig_frame_gate import TripletGate
+            self.gate=TripletGate(lambda name,img:callbacks[name](img))
+            self.frames.on_encoded=self.gate.done
         try:
             for name,yaw in view_yaws(cfg).items():
                 bp=world.get_blueprint_library().find('sensor.camera.rgb')
@@ -51,7 +65,7 @@ class LabCapture:
                     if bp.has_attribute(key):bp.set_attribute(key,str(value))
                 camera=world.spawn_actor(bp,carla.Transform(carla.Location(*cfg['eye']),carla.Rotation(pitch=cfg['pitch'],yaw=yaw)),attach_to=ego)
                 self.cameras[name]=camera
-                camera.listen(receive_center if name=='center' else self.receiver(name))
+                camera.listen((lambda img,view=name:self.gate.submit(view,img)) if self.gate else callbacks[name])
             for name in self.queues:threading.Thread(target=self.encode,args=(name,),daemon=True).start()
         except Exception:self.close();raise
     def receiver(self,name):
@@ -73,7 +87,9 @@ class LabCapture:
             out=io.BytesIO();Image.fromarray(rgb).save(out,format='JPEG',quality=88)
             self.frames.publish(name,img.frame,out.getvalue())
     def close(self):
-        self.stop.set();self.frames.close()
+        self.stop.set()
+        if self.gate:self.gate.close()
+        self.frames.close()
         for camera in self.cameras.values():
             try:camera.stop();camera.destroy()
             except RuntimeError:pass
