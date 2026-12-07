@@ -69,7 +69,7 @@ class EnvelopeTests(unittest.TestCase):
             link.collector=NS(run_collector=collect);link.ws=NS(publish_event=lambda *a,**k:None)
             link.attach(None,NS(id=1),profile,drive_clock=clock,practice=practice)
             transform,scales,guard=calls[0]
-            self.assertEqual(transform is not None,expected)
+            self.assertEqual(isinstance(transform,S1SurgeEnvelope),expected)
             self.assertEqual(link.status['s1_surge_envelope']['enabled'],expected)
             if profile=='congestion':self.assertEqual(scales['surge'],.6)
 

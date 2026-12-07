@@ -39,4 +39,78 @@ class FlatHeaveTests(unittest.TestCase):
         self.assertIsNone(profile_scales('cargo'))
 
 
+class FlatRoadTests(unittest.TestCase):
+    def sample(self, lon=0., lat=0., yaw=0., t=0.):
+        c,s=math.cos(math.radians(yaw)),math.sin(math.radians(yaw))
+        return dict(sim_time=t,acceleration=dict(x=lon*c-lat*s,y=lon*s+lat*c,z=5.),
+                    rotation=dict(yaw=yaw,roll=4.,pitch=-7.,pitch_cue=-.1),
+                    position=dict(x=10.,y=20.,z=.2),speed_kmh=35.,
+                    angular_velocity=dict(x=3.,y=-2.,z=8.))
+
+    def test_flattening_does_not_mutate_raw_telemetry(self):
+        from s2_flat_road import S2FlatRoad
+        original=self.sample();saved=copy.deepcopy(original)
+        out=S2FlatRoad()(original)
+        self.assertEqual(original,saved)
+        self.assertEqual(out['acceleration']['z'],9.81)
+        self.assertEqual([out['rotation'][k] for k in ('roll','pitch','pitch_cue')],[0.,0.,0.])
+        for k in ('position','speed_kmh','angular_velocity'):self.assertEqual(out[k],original[k])
+        self.assertEqual(out['rotation']['yaw'],original['rotation']['yaw'])
+
+    def test_short_horizontal_bump_is_strongly_attenuated(self):
+        from s2_flat_road import S2FlatRoad
+        cond=S2FlatRoad();cond(self.sample())
+        out=cond(self.sample(lon=4.,lat=-3.,t=.04))['acceleration']
+        self.assertLess(abs(out['x']),.45);self.assertLess(abs(out['y']),.34)
+        self.assertGreater(out['x'],0.);self.assertLess(out['y'],0.)
+
+    def test_sustained_acceleration_and_corner_are_preserved(self):
+        from s2_flat_road import S2FlatRoad
+        for yaw in [-180.,-90.,0.,45.,179.]:
+            cond=S2FlatRoad()
+            for i in range(150):out=cond(self.sample(1.5,-1.2,yaw,i*.04))
+            c,s=math.cos(math.radians(yaw)),math.sin(math.radians(yaw));a=out['acceleration']
+            self.assertAlmostEqual(a['x']*c+a['y']*s,1.5,places=6)
+            self.assertAlmostEqual(-a['x']*s+a['y']*c,-1.2,places=6)
+
+    def test_heading_wrap_does_not_create_horizontal_impulse(self):
+        from s2_flat_road import S2FlatRoad
+        cond=S2FlatRoad()
+        for i in range(150):cond(self.sample(1.,.5,179.,i*.04))
+        for i,yaw in enumerate([179.9,-179.9,-179.]):
+            out=cond(self.sample(1.,.5,yaw,6.+i*.04));a=out['acceleration']
+            c,s=math.cos(math.radians(yaw)),math.sin(math.radians(yaw))
+            self.assertAlmostEqual(a['x']*c+a['y']*s,1.,places=6)
+            self.assertAlmostEqual(-a['x']*s+a['y']*c,.5,places=6)
+
+    def test_new_instance_resets_and_long_gap_cannot_jump(self):
+        from s2_flat_road import S2FlatRoad
+        cond=S2FlatRoad();cond(self.sample(t=0.))
+        out=cond(self.sample(lon=4.,t=20.))
+        self.assertLess(out['acceleration']['x'],1.0)
+        self.assertEqual(S2FlatRoad()(self.sample())['acceleration']['x'],0.)
+
+    def test_reattach_clears_s2_hook_for_s1_and_other_profiles(self):
+        from motion_link import MotionLink
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        calls=[]
+        def run(world,ego,background=False,spike_guard=False,scales=None,sample_transform=None):
+            calls.append(sample_transform)
+        link=MotionLink.__new__(MotionLink)
+        link.collector=SimpleNamespace(run_collector=run,detach_collector=lambda **k:None)
+        link.ws=SimpleNamespace(publish_event=lambda *a,**k:None)
+        link.udp=SimpleNamespace(send_fail_count=0)
+        link.status=dict(attached=False,motion_profile='A')
+        with patch.dict('os.environ',{'HONGIK_MOTION_PROFILE_SCALES':'1'}):
+            for profile in ('night','congestion','fog','night'):
+                link.attach(None,SimpleNamespace(id=1),profile)
+        from s2_flat_road import S2FlatRoad
+        self.assertIsInstance(calls[0],S2FlatRoad);self.assertIsNone(calls[1]);self.assertIsNone(calls[2])
+        self.assertIsInstance(calls[3],S2FlatRoad);self.assertIsNot(calls[0],calls[3])
+        with patch.dict('os.environ',{'HONGIK_MOTION_PROFILE_SCALES':'0'}):
+            link.attach(None,SimpleNamespace(id=1),'night')
+        self.assertIsNone(calls[-1]);self.assertFalse(link.status['s2_flat_road']['enabled'])
+
+
 if __name__=='__main__':unittest.main()

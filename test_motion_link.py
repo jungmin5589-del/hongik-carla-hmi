@@ -80,6 +80,24 @@ class MotionLinkTests(unittest.TestCase):
         # Compare computed setpoints; Rust's timed interpolation may send a
         # different number of intermediate packets before the first sample.
 
+    def test_s2_flat_road_outputs_and_neutral_exit(self):
+        world=FakeWorld();self.drain(.2)
+        self.link.attach(world,FakeEgo(world),'night')
+        try:
+            self.assertTrue(self.link.status['s2_flat_road']['enabled'])
+            packets=self.drain(1.)
+            self.assertTrue(packets)
+            axes=[PACKET.unpack(p)[1:7] for p in packets]
+            # wire: roll, pitch, yaw, sway, surge, heave
+            for a in axes:
+                for index in (0,1,5):self.assertAlmostEqual(a[index],0.,places=6)
+            self.assertTrue(any(abs(a[2])>0.01 for a in axes))
+            self.assertTrue(any(abs(a[3])>0.01 for a in axes))
+        finally:self.link.detach()
+        ramp=self.drain(.3)
+        self.assertEqual(PACKET.unpack(ramp[-1])[1:7],(0.,)*6)
+        self.assertEqual(self.drain(.2),[])
+
     @unittest.skipUnless(__import__('motion_link').websockets_available(),'websockets not installed in this Python')
     def test_websocket_frame_carries_motion(self):
         import asyncio,websockets
