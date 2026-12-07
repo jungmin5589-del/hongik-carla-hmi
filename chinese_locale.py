@@ -235,4 +235,5 @@ def catalog():
     from passenger_translations import strings as passenger_strings
     strings.update(passenger_strings('zh'))
     strings.update({'요청을 보내면 상담원 연결까지 시간이 조금 걸려요.': '发送请求后，接通客服需要一点时间。', '고객센터에 연결 요청을 보냈어요': '已向客服中心发送连接请求', '상담원 연결까지 시간이 조금 걸려요': '接通客服需要一点时间', '요청을 전송했어요': '请求已发送'})
+    strings.update({'실험 중에는 실제로 연결되지 않아요': '实验期间不会实际接通'})
     return dict(language='zh',strings=strings,voices=chinese_voices())

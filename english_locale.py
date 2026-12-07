@@ -436,4 +436,5 @@ def catalog():
     from passenger_translations import strings as passenger_strings
     strings.update(passenger_strings('en'))
     strings.update({'요청을 보내면 상담원 연결까지 시간이 조금 걸려요.': 'Once sent, it may take a little while to reach an agent.', '고객센터에 연결 요청을 보냈어요': 'Your request was sent to customer support', '상담원 연결까지 시간이 조금 걸려요': 'It may take a little while to reach an agent', '요청을 전송했어요': 'Request sent'})
+    strings.update({'실험 중에는 실제로 연결되지 않아요': 'During the experiment, it does not actually connect'})
     return dict(language='en',strings=strings,voices=voice_catalog())

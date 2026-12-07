@@ -5,6 +5,7 @@ import unittest
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 import numpy as np
 from navigation_adapter import NavigationAdapter
 from scenario2 import Scenario2
@@ -45,6 +46,17 @@ class NavigationSafety(unittest.TestCase):
         self.assertEqual(self.sc.horn_count,1)
         self.assertTrue(self.nav.reply(self.sc.session,result['command_id'])['accepted'])
         self.assertFalse(self.nav.reply('old',result['command_id'])['accepted'])
+
+    def test_help_records_once_and_leaves_driving_unchanged(self):
+        self.sc.log = Mock(wraps=self.sc.log)
+        baseline = (self.sc.last_action, self.sc.outcome.phase, self.nav.bridge.command.copy())
+        body = self.body('study_fixed_help_record', choice='study_fixed_help')
+        queued = self.nav.command(body)
+        self.assertEqual(self.nav.command(body), queued)
+        self.assertTrue(self.nav.reply(self.sc.session, queued['command_id'])['accepted'])
+        self.sc.log.assert_called_once_with('navigation_study_fixed_help', client_event={'choice':'study_fixed_help'})
+        self.nav.command(self.body('study_help_receipt_return', auto=True, to='home'))
+        self.assertEqual((self.sc.last_action, self.sc.outcome.phase, self.nav.bridge.command), baseline)
 
     def test_cancel_and_close_prevent_execution(self):
         self.choose('study_distance'); self.nav.command(self.body('study_cancel'))
