@@ -1,24 +1,18 @@
-# 홍익이 · 실험실 최종 UX 실험
+# 홍익이 · 연구실 S1/S2 실험 앱
 
-**2026-12-06 · `20261206-lab-final-v18` · CARLA 0.9.16 · 모션 OFF**
+**2026-12-07 · 20261207-lab-v18-anxiety8 · CARLA 0.9.16**
 
-- 최종 실행 브랜치: [`codex/lab-final-20261205`](https://github.com/jungmin5589-del/hongik-carla-hmi/tree/codex/lab-final-20261205)
-- [실험실 전달·설치·진행 안내](docs/LAB-FINAL-20261205-KO.md)
-- [브라우저용 안내](LAB_FINAL_GUIDE.html)
+- 현재 작업 브랜치: [codex/lab-s1-s2-launch-audio-display](https://github.com/jungmin5589-del/hongik-carla-hmi/tree/codex/lab-s1-s2-launch-audio-display)
+- [오늘 전체 변경·실행·잔잔한 S2 복원 안내](docs/DAILY-CHANGES-20261207-KO.md)
+- [HTML 안내](LAB_DAILY_GUIDE.html)
+- [기존 링크의 최신 업데이트 ZIP](https://drive.google.com/file/d/14R6YqEq_Qh0ciqdNNXFOXYORaB8XOde4/view)
 
-기존 완전 실행본을 업데이트한 뒤, 폴더 맨 위의 **00_START_EXPERIMENT.bat** 또는 **live/64_START_EXPERIMENT.bat**를 실행합니다.
-실험 화면은 `http://127.0.0.1:8774/experiment`이며, 연습 → 정체 OFF/ON → 졸음운전 OFF/ON을 운영합니다.
+오늘은 v18 통합, 초기 교통·추월 소리, 한국어/영어/중국어 화면, 언어 즉시 전환, 설문 제출 접근성, QR 연결, 화면 품질·표시 처리와 S1/S2 모션을 반영했다. S1은 0~60초 종방향 입력 1.3배, 60~80초 기존값으로 복귀한다. S2는 전후·좌우 입력 1.10배와 짧은 평활, 상하·Roll 노면 반응 75%를 쓴다. 잔잔한 anxiety7은 복원 가능하다.
 
-참가자 ID를 입력하고 회차를 선택하면 내비게이션과 주행을 준비합니다. 주행 후 설문은 같은 회차의 UX·선택·실행·차량 신호와 묶입니다. 참가자 없는 테스트는 실험 DB에서 제외합니다.
+기존 연구실 바탕화면의 실험 실행 버튼은 설치된 HJI/MH 경로를 사용한다. 일반 ZIP의 00_START_EXPERIMENT.bat / live/64_START_EXPERIMENT.bat 기본은 물리 모션 OFF이며, 다른 PC에 MH·모니터 설정을 자동 복제하지 않는다. 모션 변경 후 빈 플랫폼 확인과 실제 장비 실행은 사용자가 한다.
 
-진행자가 참가자 언어(한국어·English·简体中文)와 안내 음성을 들을 기기(PC 또는 아이패드)를 지정합니다. 새 설문 척도는 1~7이고 주관식은 입력 또는 최대 55초 구술 후 수정할 수 있습니다. [설문과 기록](docs/POST_DRIVE_SURVEY_KO.md)
+ZIP은 기존 CARLA/Python 실행본을 위한 업데이트다. 모션 연결·collector의 승인된 변경만 포함하며, 알려지지 않은 현장 수정본은 충돌로 중단한다. 엔진/DLL, 로컬 설정, 참가자 기록, 인증 정보는 보존한다. GitHub에 참가자 DB·실험 원본 로그·비밀값·모델을 올리지 않는다.
 
-PC별 DB는 내부 디스크에 보관하고, 설정된 비공개 Drive에는 PC별 하위 폴더로 백업합니다. 참가자 기록을 공개 GitHub 코드와 함께 올리지 않습니다.
+최신 모션 관련 60개 테스트와 50010 합성 입력 검증은 통과했다. 이는 전체 시나리오의 무접촉 보장이나 실제 탑승 검증을 뜻하지 않는다. [S1 모션](docs/S1_MOTION_ENVELOPE.md), [S2 최신값](docs/S2_ROAD_FEEL.md), [잔잔한 버전](docs/S2_FLAT_HEAVE.md).
 
-최종 ZIP은 기존 엔진·Python이 있는 실행본을 위한 업데이트입니다. 새 Clone만으로 엔진·음성·모델이 설치되지는 않습니다. 연구실에서 고친 코드가 알려진 배포본과 다르면 설치를 멈추고 충돌을 표시합니다. 로컬 설정·6축/WebSocket 코드·DLL·기존 기록·인증서는 덮어쓰지 않습니다.
-
-주행 수정은 노트북의 실제 CARLA에서 확인했지만, 전체 조건·입력·언어 조합과 연구실 6축을 모두 검증한 것은 아닙니다. 64번은 물리 모션을 켜지 않습니다. 기존 6축 프로파일은 현장 담당자와 별도로 검증합니다.
-
-이전 안내는 [보관본](docs/README-ARCHIVE-BEFORE-FINAL-20261205.md)에 있습니다.
-
-정체 행렬의 접촉·3차로 합류 지연 수정과 확인 범위: [수정 기록](docs/CONGESTION-COLUMN-BRAKING-20261205-KO.md), [검증 범위](docs/LAB-FINAL-VALIDATION-20261205-KO.md).
+[이전 v18 전달 안내](docs/LAB-FINAL-20261205-KO.md)는 당시 기록이다. 오늘 설치 순서는 최신 변경 안내를 따른다.
