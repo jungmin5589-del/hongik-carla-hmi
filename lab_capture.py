@@ -52,7 +52,7 @@ class LabCapture:
         callbacks={'center':receive_center,**{name:self.receiver(name) for name in self.queues}}
         if cfg.get('coherent_capture'):
             from rig_frame_gate import TripletGate
-            self.gate=TripletGate(lambda name,img:callbacks[name](img))
+            self.gate=TripletGate(lambda name,img:callbacks[name](img),started=False)
             self.frames.on_encoded=self.gate.done
         try:
             for name,yaw in view_yaws(cfg).items():
@@ -68,6 +68,9 @@ class LabCapture:
                 camera.listen((lambda img,view=name:self.gate.submit(view,img)) if self.gate else callbacks[name])
             for name in self.queues:threading.Thread(target=self.encode,args=(name,),daemon=True).start()
         except Exception:self.close();raise
+    def start(self):
+        # The owning bridge must attach this rig before its central encoder runs.
+        if self.gate:self.gate.start()
     def receiver(self,name):
         def receive(img):
             if self.stop.is_set():return

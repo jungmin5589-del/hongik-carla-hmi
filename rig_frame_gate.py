@@ -5,8 +5,9 @@ VIEWS = ('left', 'center', 'right')
 
 
 class TripletGate:
-    def __init__(self, dispatch, capacity=3):
+    def __init__(self, dispatch, capacity=3, started=True):
         self.dispatch = dispatch
+        self.started = started
         self.capacity = capacity
         self.lock = threading.Lock()
         self.pending = {}
@@ -18,7 +19,7 @@ class TripletGate:
         self.skipped = 0
 
     def _next(self):
-        if self.closed or self.active is not None:
+        if self.closed or not self.started or self.active is not None:
             return None
         complete = [f for f, views in self.pending.items() if len(views) == 3]
         if not complete:
@@ -56,6 +57,12 @@ class TripletGate:
             self.finished.add(view)
             if len(self.finished) == 3:
                 self.active = None
+            images = self._next()
+        self._dispatch(images)
+
+    def start(self):
+        with self.lock:
+            self.started = True
             images = self._next()
         self._dispatch(images)
 

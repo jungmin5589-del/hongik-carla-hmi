@@ -615,7 +615,7 @@ class NativeBridge:
             from lab_capture import LabCapture
             cfg=settings();cfg['render']=list(SIZES[quality]);cfg['coherent_capture']=self.profile=='congestion'
             if self.profile=='carpool':cfg['eye']=cfg['carpool_eye']
-            self.rig=LabCapture(self.world,self.ego,cfg,receive,self.camera_rgb);self.camera=self.rig.cameras['center']
+            self.rig=LabCapture(self.world,self.ego,cfg,receive,self.camera_rgb);self.rig.start();self.camera=self.rig.cameras['center']
             self.state.update(quality=quality,width=cfg['render'][0],height=cfg['render'][1],rig=dict(enabled=True,fov=cfg['fov'],yaw=cfg['yaw'],eye=cfg['eye'],render=cfg['render'],display=cfg['display'],sensor_count=3))
             return
         w,h=SIZES[quality];bp=self.world.get_blueprint_library().find('sensor.camera.rgb')

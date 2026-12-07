@@ -21,6 +21,18 @@ def vehicle(i, s, offset, role='fast', speed=70., half=2.):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_capture_during_setup_waits_for_bridge_attachment(self):
+        sent=[]
+        gate=TripletGate(lambda name,img:sent.append((name,img.frame)),started=False)
+        for frame in range(10):
+            for v in VIEWS:gate.submit(v,N(frame=frame))
+        self.assertEqual(sent,[])
+        self.assertLessEqual(len(gate.pending),3)
+        gate.start()
+        self.assertEqual(sent,[(v,9) for v in VIEWS])
+        for v in VIEWS:gate.done(v,9)
+        self.assertIsNone(gate.active)
+
     def test_old_independent_drops_can_leave_no_shared_bundle(self):
         old=FrameBundle()
         old.publish('left',10,b'L');old.publish('center',11,b'C');old.publish('right',10,b'R')
