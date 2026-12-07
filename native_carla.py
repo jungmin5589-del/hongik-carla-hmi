@@ -46,7 +46,7 @@ from traffic_entry import entry_slot_clear
 from ego_traffic_signals import EgoTrafficSignals, cap_command
 from s2_lead_flow import configure_signal_behavior, LeadRegroup
 from s2_signal_timing import RouteGreenWindow
-from traffic_intro import NOVICE_ONSET_GAP
+from traffic_intro import NOVICE_ONSET_GAP, DROWSY_ALERT_DELAY_SECONDS
 from s1_natural_traffic import configure as configure_s1_traffic, varied_speed, update_merges, reset_return, configure_releases
 from drowsy_driver import clear_lateral_target
 from ux_recording import driving_context
@@ -95,6 +95,8 @@ class NativeScenario(Scenario2):
                     self.traffic_started_at=self.elapsed
                     self.log('traffic_stimulus_started',renderer='CARLA RGB',profile=self.profile)
                 ready=self.elapsed>=self.ONSET_SECONDS
+                if self.profile=='night':
+                    ready=self.traffic_started_at is not None and self.elapsed-self.traffic_started_at>=DROWSY_ALERT_DELAY_SECONDS
                 if self.profile=='congestion':
                     ready=ready and (self.traffic_readiness is None or self.traffic_readiness['ready'])
                     self.close_following_s=self.close_following_s+max(0.,dt) if ready and 0.<gap<=(NOVICE_ONSET_GAP if self.profile=='congestion' else 2.2) else 0.

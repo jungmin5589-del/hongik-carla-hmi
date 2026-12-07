@@ -1,5 +1,6 @@
 """Shared ON/OFF stimulus: ordinary traffic first, then a continuous transition."""
 ONSET_SECONDS=30.
+DROWSY_ALERT_DELAY_SECONDS=60.
 INTRO_GAP=24.
 NOVICE_GAP=5.
 NOVICE_ONSET_GAP=NOVICE_GAP+1.2

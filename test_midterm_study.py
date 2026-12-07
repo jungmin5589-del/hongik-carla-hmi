@@ -84,6 +84,9 @@ class MidtermTests(unittest.TestCase):
         self.b=SimpleNamespace(scenario=self.sc,profile='night',presentation='midterm',condition='B',ego=None)
         self.sc.study.bind(self.b,'B');self.nav=NativeNavigation(self.b)
         self.sc.tick(self.sc.ONSET_SECONDS+1,True,35,24.)
+        # UI-action tests begin after the requested post-stimulus minute.
+        self.sc.tick(60.,True,35,24.)
+        self.assertTrue(self.sc.onset)
 
     def tearDown(self):
         self.sc.events.close();self.temp.cleanup()

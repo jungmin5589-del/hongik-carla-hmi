@@ -5,24 +5,33 @@ from s2_signal_timing import RouteGreenWindow
 
 
 class Light:
-    def __init__(self, ident, green=10., fail=False):
+    def __init__(self, ident, green=10., yellow=3., red=2.):
         self.id=ident
-        self.green=green
+        self.times=dict(green=green,yellow=yellow,red=red)
         self.writes=[]
-        self.fail=fail
+        self.fail=None
         self.group=[self]
 
     def get_group_traffic_lights(self):
         return self.group
 
-    def get_green_time(self):
-        return self.green
+    def __getattr__(self, name):
+        for phase in ('green','yellow','red'):
+            if name=='get_'+phase+'_time':
+                return lambda phase=phase:self.times[phase]
+            if name=='set_'+phase+'_time':
+                def write(value,phase=phase):
+                    self.times[phase]=value
+                    self.writes.append((phase,value))
+                    if self.fail==phase:raise RuntimeError('RPC failed')
+                return write
+        raise AttributeError(name)
 
-    def set_green_time(self, value):
-        self.writes.append(value)
-        self.green=value
-        if self.fail:
-            raise RuntimeError('RPC failed')
+
+def group(size=4):
+    lights=[Light(i+1) for i in range(size)]
+    for light in lights:light.group=lights
+    return lights
 
 
 class SignalTimingTests(unittest.TestCase):
@@ -31,93 +40,94 @@ class SignalTimingTests(unittest.TestCase):
         return RouteGreenWindow([{'light':light} for light in lights],
                                 lambda event, **data:self.events.append((event,data)))
 
-    def test_route_only_deduplicated_and_original_restored(self):
-        own=Light(1);cross=Light(2)
-        timing=self.manager(own,own)
-        timing.apply()
-        self.assertEqual(own.writes,[60.])
-        self.assertEqual(cross.writes,[])
+    def test_four_pole_cycle_red_exactly_ten_and_route_yellow_preserved(self):
+        lights=group();own=lights[0]
+        timing=self.manager(own);timing.apply()
+        self.assertEqual(own.times,dict(green=60.,yellow=3.,red=1.))
+        self.assertEqual(own.times['red']+sum(sum(l.times.values()) for l in lights[1:]),10.)
+        self.assertTrue(all(l.times==dict(green=1.,yellow=1.,red=1.) for l in lights[1:]))
+        timing.restore()
+        self.assertTrue(all(l.times==dict(green=10.,yellow=3.,red=2.) for l in lights))
+
+    def test_duplicate_lanes_do_not_duplicate_mutations(self):
+        lights=group();timing=self.manager(lights[0],lights[0]);timing.apply()
+        self.assertEqual(len(lights[0].writes),2)
+        self.assertEqual([len(l.writes) for l in lights[1:]],[3,3,3])
+        timing.restore();counts=[len(l.writes) for l in lights]
         self.assertEqual(timing.restore(),[])
-        self.assertEqual(own.writes,[60.,10.])
-        self.assertEqual(timing.restore(),[])
-        self.assertEqual(len(own.writes),2)
+        self.assertEqual(counts,[len(l.writes) for l in lights])
+
+    def test_unrelated_signals_untouched(self):
+        lights=group();unrelated=Light(99)
+        self.manager(lights[0]).apply()
+        self.assertEqual(unrelated.writes,[])
+
+    def test_two_and_three_pole_groups_keep_ten_second_red(self):
+        for size in (2,3):
+            lights=group(size);timing=self.manager(lights[0]);timing.apply()
+            budget=lights[0].times['red']+sum(sum(l.times.values()) for l in lights[1:])
+            self.assertAlmostEqual(budget,10.)
+            timing.restore()
+
+    def test_multiple_route_directions_rejected_before_mutation(self):
+        lights=group();timing=self.manager(lights[0],lights[1])
+        with self.assertRaises(ValueError):timing.apply()
+        self.assertTrue(all(not l.writes for l in lights))
 
     def test_existing_long_green_never_shortened(self):
-        light=Light(1,75.)
-        timing=self.manager(light);timing.apply();timing.restore()
-        self.assertEqual(light.writes,[])
+        lights=group();lights[0].times['green']=75.
+        timing=self.manager(lights[0]);timing.apply();timing.restore()
+        self.assertFalse(any(p=='green' for p,v in lights[0].writes))
 
     def test_double_apply_preserves_original(self):
-        light=Light(1)
-        timing=self.manager(light);timing.apply()
+        lights=group();timing=self.manager(lights[0]);timing.apply()
         with self.assertRaises(RuntimeError):timing.apply()
         timing.restore()
-        self.assertEqual(light.green,10.)
+        self.assertEqual(lights[0].times['green'],10.)
 
     def test_bad_snapshot_prevents_all_mutations(self):
-        first=Light(1);bad=Light(2,float('nan'))
-        timing=self.manager(first,bad)
+        lights=group();lights[2].times['red']=float('nan')
+        timing=self.manager(lights[0])
         with self.assertRaises(ValueError):timing.apply()
-        self.assertEqual(first.writes,[])
+        self.assertTrue(all(not l.writes for l in lights))
 
-    def test_partial_rpc_failure_rolls_back_and_can_retry(self):
-        first=Light(1);bad=Light(2,fail=True)
-        timing=self.manager(first,bad)
+    def test_partial_cross_rpc_failure_rolls_back_all_phases_and_can_retry(self):
+        lights=group();bad=lights[2];bad.fail='yellow'
+        timing=self.manager(lights[0])
         with self.assertRaises(RuntimeError):timing.apply()
-        self.assertEqual(first.green,10.)
-        self.assertEqual(timing.original,{2:10.})
-        bad.fail=False
+        self.assertEqual(timing.original,{(bad.id,'yellow'):3.})
+        bad.fail=None
         self.assertEqual(timing.restore(),[])
-        self.assertEqual(bad.green,10.)
+        self.assertTrue(all(l.times==dict(green=10.,yellow=3.,red=2.) for l in lights))
 
     def test_closed_log_does_not_prevent_restoration(self):
-        lights=[Light(1),Light(2)]
-        timing=self.manager(*lights);timing.apply()
+        lights=group();timing=self.manager(lights[0]);timing.apply()
         def closed(*args,**kwargs):raise ValueError('closed file')
         timing.log=closed
         self.assertEqual(timing.restore(),[])
-        self.assertEqual([l.green for l in lights],[10.,10.])
+        self.assertTrue(all(l.times==dict(green=10.,yellow=3.,red=2.) for l in lights))
 
-    def test_only_green_duration_is_mutated(self):
+    def test_no_state_forcing_or_freezing(self):
         source=Path(__file__).with_name('s2_signal_timing.py').read_text(encoding='utf-8')
-        attrs={n.func.attr for n in ast.walk(ast.parse(source))
-               if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)}
-        self.assertTrue('set_green_time' in attrs)
-        self.assertFalse(attrs & {'set_state','freeze','reset_group','set_red_time','set_yellow_time'})
+        for name in ('set_state','freeze','reset_group'):
+            self.assertNotIn(name,source)
+        # Fake lights implement duration access only: state mutations would fail.
+        lights=group();timing=self.manager(lights[0]);timing.apply();timing.restore()
 
+    def test_restoration_uses_measured_values_not_map_defaults(self):
+        lights=group()
+        for i,l in enumerate(lights):l.times=dict(green=7.+i,yellow=2.+i,red=1.5+i)
+        old=[dict(l.times) for l in lights]
+        timing=self.manager(lights[0]);timing.apply();timing.restore()
+        self.assertEqual([l.times for l in lights],old)
 
-    def test_cross_green_shortened_but_unrelated_light_untouched(self):
-        own=Light(1);cross=Light(2);unrelated=Light(3)
-        own.group=[own,cross]
-        timing=self.manager(own,own);timing.apply()
-        self.assertEqual(own.green,60.)
-        self.assertEqual(cross.green,3.)
-        self.assertEqual(unrelated.writes,[])
-        timing.restore()
-        self.assertEqual((own.green,cross.green),(10.,10.))
-
-    def test_route_priority_when_groups_overlap(self):
-        a,b,c=Light(1),Light(2),Light(3)
-        a.group=b.group=[a,b,c]
-        timing=self.manager(a,b);timing.apply()
-        self.assertEqual((a.green,b.green,c.green),(60.,60.,3.))
-        self.assertEqual(c.writes,[3.])
-
-    def test_shorter_cross_green_not_lengthened(self):
-        own,cross=Light(1),Light(2,2.)
-        own.group=[own,cross]
-        timing=self.manager(own);timing.apply()
-        self.assertEqual(cross.writes,[])
-
-    def test_cross_failure_restores_route_as_well(self):
-        own,cross=Light(1),Light(2,fail=True)
-        own.group=[own,cross]
-        timing=self.manager(own)
-        with self.assertRaises(RuntimeError):timing.apply()
-        self.assertEqual(own.green,10.)
-        cross.fail=False
-        self.assertEqual(timing.restore(),[])
-        self.assertEqual(cross.green,10.)
+    def test_each_group_gets_budget_and_change_events(self):
+        lights=group();timing=self.manager(lights[0]);timing.apply()
+        budgets=[d for e,d in self.events if e=='s2_signal_red_budget']
+        self.assertEqual(len(budgets),1)
+        self.assertEqual(budgets[0]['red_s'],10.)
+        self.assertEqual({d['phase'] for e,d in self.events if e=='s2_signal_duration'},
+                         {'green','yellow','red'})
 
     def test_integration_night_only_and_neutral_before_restoration(self):
         source=Path(__file__).with_name('native_carla.py').read_text(encoding='utf-8')

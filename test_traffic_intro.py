@@ -26,7 +26,11 @@ class IntroTests(unittest.TestCase):
      sc.tick(sc.ONSET_SECONDS-.1,True,35,24);self.assertFalse(sc.onset)
      sc.tick(50,False,0,24);self.assertFalse(sc.onset)
      sc.tick(.2,True,35,24)
-     if profile=='night':self.assertTrue(sc.onset);self.assertAlmostEqual(sc.onset_elapsed,30.1)
+     if profile=='night':
+      self.assertFalse(sc.onset);self.assertAlmostEqual(sc.traffic_started_at,30.1)
+      sc.tick(59.9,True,35,24);self.assertFalse(sc.onset)
+      sc.tick(50,False,0,24);self.assertFalse(sc.onset)
+      sc.tick(.2,True,35,24);self.assertTrue(sc.onset);self.assertAlmostEqual(sc.onset_elapsed,90.2)
      else:
       self.assertFalse(sc.onset)
       sc.tick(10.,True,30,9.);self.assertFalse(sc.onset)
@@ -37,6 +41,19 @@ class IntroTests(unittest.TestCase):
       sc.tick(.6,True,20,1.5);self.assertTrue(sc.onset)
       at=sc.onset_elapsed;sc.tick(3.,True,20,12.);self.assertTrue(sc.onset);self.assertEqual(sc.onset_elapsed,at)
     finally:sc.events.close()
+ def test_s2_alert_waits_a_minute_after_stimulus_without_delaying_motion(self):
+  with tempfile.TemporaryDirectory() as d:
+   sc=NativeScenario('night',Path(d)/'delayed.jsonl')
+   try:
+    sc.tick(30.,True,35.,24.);self.assertEqual(sc.traffic_started_at,30.)
+    sc.tick(20.,True,35.,5.);self.assertFalse(sc.onset)
+    self.assertNotEqual(lead_targets('night',50.)[1],0.)
+    sc.tick(39.9,True,35.,2.);self.assertFalse(sc.onset)
+    sc.tick(.1,True,35.,2.);self.assertTrue(sc.onset)
+    self.assertAlmostEqual(sc.onset_elapsed,90.)
+    sc.tick(20.,True,35.,2.);self.assertEqual(sc.onset_elapsed,90.)
+   finally:sc.events.close()
+
  def test_s1_has_no_alert_before_ninety_seconds_even_if_already_close(self):
   with tempfile.TemporaryDirectory() as d:
    sc=NativeScenario('congestion',Path(d)/'close.jsonl')
