@@ -19,7 +19,7 @@
  function persist(){sessionStorage.setItem('lab-final-progress',JSON.stringify(progress.json()))}
  function marks(){
   const next=[0,1,2,3,4].find(i=>!progress.done.has(i));
-  for(const [i,b] of [...$('rounds').children].entries()){b.classList.toggle('current',i===progress.current);b.classList.toggle('done',progress.done.has(i)&&i!==progress.current);b.classList.toggle('next',i===next&&i!==progress.current)}
+  for(const [i,b] of [...$('rounds').children].entries()){b.classList.toggle('current',i===progress.current);b.classList.toggle('done',progress.done.has(i)&&i!==progress.current);b.classList.toggle('next',i===next&&i!==progress.current);const state=i===progress.current?'진행 중':progress.done.has(i)?'완료':i===next?'다음':'대기';b.dataset.stateLabel=window.HongikLocale?.t(state)||state}
   $('now-round').textContent=progress.current===null?'선택 전':labels[progress.current].replace('\n',', ');
  }
  async function get(path,allowUnavailable=false){const r=await fetch(path),d=await r.json();if(!r.ok||(!allowUnavailable&&d.error))throw Error(d.error||'연결을 확인해 주세요.');return d}
@@ -73,5 +73,6 @@
   }catch(e){$('status').textContent='실행 서버 연결을 확인해 주세요. '+e.message}
   setTimeout(poll,3000);
  }
+ addEventListener('hongik-language-changed',marks);
  marks();poll();
 })(globalThis);

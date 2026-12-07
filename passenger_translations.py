@@ -1,5 +1,97 @@
 """Passenger-facing copy shared by the English and Simplified Chinese catalogs."""
-ROWS = '''안전벨트를 맸어요|My seat belt is fastened|我已系好安全带
+ROWS = '''주행을 기다리고 있어요|Waiting to start driving|正在等待开始行驶
+주행을 기다리고 있습니다|Waiting to start driving|正在等待开始行驶
+차량에 연결하고 있습니다.|Connecting to the vehicle.|正在连接车辆。
+5점: 요청과 대응의 적합성|5-point scale: request–response fit|5分量表：请求与应对的匹配程度
+7점: 불안, 답답함, 통제감, 상황 이해|7-point scales: anxiety, frustration, control and situation understanding|7分量表：不安、憋闷、控制感及情况理解
+AI OFF: AI 안내와 요청 입력 숨김|AI OFF: AI guidance and request input are hidden|AI OFF：隐藏AI提示和请求输入
+AI ON: 상황 배너, 음성, 대응 선택 제공|AI ON: situation banners, voice guidance and response choices|AI ON：提供情况提示、语音及应对选项
+Drive 동기화 오류 · PC 원본은 유지됩니다|Drive sync error · local records are retained|Drive同步出错 · 本机原始记录已保留
+Drive 동기화 폴더에 복사 완료 · 클라우드 업로드는 Drive 앱에서 확인|Copied to the Drive sync folder · check upload status in Drive|已复制到Drive同步文件夹 · 请在Drive中确认上传状态
+OFF: 어떤 상황이었나요? 어떤 감정이 들었나요? 개입하고 싶었나요? 차에 어떤 말을 하고 싶었나요?|OFF: What happened? How did you feel? Did you want to intervene? What did you want to tell the vehicle?|OFF：发生了什么情况？您有什么感受？您想介入吗？您想对车辆说什么？
+ON: 알림을 알아챘나요? 왜 그 대응과 입력 방법을 골랐나요? 기대한 결과와 실제 결과는 같았나요?|ON: Did you notice the alert? Why did you choose that response and input method? Did the outcome match your expectations?|ON：您注意到提示了吗？为什么选择该应对方式和输入方式？实际结果符合预期吗？
+PC 스피커|PC speakers|电脑扬声器
+PC 저장 중 · Google Drive 연결 미설정|Saving locally · Google Drive is not configured|正在保存到本机 · 尚未配置Google Drive
+PC 저장 중 · 이 PC의 Google Drive 연결 확인 필요|Saving locally · check Google Drive on this PC|正在保存到本机 · 请检查此电脑的Google Drive连接
+같은 Wi-Fi에서 QR을 스캔하거나 주소를 열고 연결 코드를 입력하세요. PC에서 회차를 고른 뒤 다른 기기의 내비게이션에서 출발합니다.|On the same Wi-Fi, scan the QR code or open the address and enter the connection code. Select a trial on this PC, then depart using navigation on the other device.|连接同一Wi-Fi后，扫描二维码或打开地址并输入连接码。在此电脑选择轮次，再在另一设备的导航界面点击出发。
+관리자 기록|Research records|管理员记录
+기록 상태 확인 중|Checking recording status|正在检查记录状态
+기록과 연결|Recording and connections|记录与连接
+내비게이션|Navigation|导航
+노트북·태블릿|Laptop / tablet|笔记本电脑／平板
+다른 노트북·태블릿 연결|Connect another laptop or tablet|连接另一台笔记本电脑或平板
+도움, 정차 기능은 두 조건 모두 유지|Help and stop controls are available in both conditions|两种条件下均可使用帮助和停车功能
+로컬 STT 준비 완료 (한국어, 영어, 중국어)|Local speech recognition ready (Korean, English, Chinese)|本地语音识别已就绪（韩语、英语、中文）
+말하기를 누르면 녹음 시작, 멈추거나 잠시 쉬면 인식|Press Speak to record; stop or pause to transcribe|点击说话开始录音，停止或暂停后识别
+문구 순서|Option order|选项顺序
+새 참가자|New participant|新参与者
+새 참가자 ID를 입력해 주세요. 기존 실험 기록은 보존됩니다.|Enter a new participant ID. Existing records are retained.|请输入新参与者ID。已有实验记录将保留。
+선택하지 않음, 설명만 확인, 그냥 두기는 최대 5분 주행합니다. 대응 요청은 실제 결과를 관찰한 뒤 정차합니다.|With no selection, explanation only or maintain driving, the trial lasts up to five minutes. After an action, the vehicle stops after observing the outcome.|不选择、仅查看说明或保持行驶时，最长行驶5分钟。执行应对请求后，观察实际结果再停车。
+실행 버전|Running version|运行版本
+모션|Motion|动感平台
+실행 서버 연결을 확인해 주세요.|Check the application server connection.|请检查应用服务器连接。
+실험 진행|Experiment setup|实验设置
+실험 회차 선택|Choose a trial|选择实验轮次
+실험실 최종 · 12.05|Lab release · 12.05|实验室版本 · 12.05
+아이패드 연결|Device connection|设备连接
+아이패드 음성 입력은 기존 HTTPS 연결에서 사용|Use the configured HTTPS connection for speech input on another device|其他设备的语音输入请使用已配置的HTTPS连接
+안내 음성 출력|Voice output|语音输出
+알려 줘는 상황이 실제 기준을 충족했을 때 다시 알립니다. 변화가 없으면 5분까지 유지합니다.|Notify me alerts you when the situation meets the criteria. Without a change, driving continues for up to five minutes.|选择提醒后，情况满足实际条件时再次通知。若无变化，将保持行驶至最多5分钟。
+연결 다시 확인|Check connection again|重新检查连接
+연결 대기 · QR을 스캔하세요|Waiting for connection · scan the QR code|等待连接 · 请扫描二维码
+연결 등록됨 · 다른 기기에서 화면을 확인하세요|Device paired · check its screen|设备已配对 · 请查看另一设备的屏幕
+연결 서버 확인 필요 · 앱 실행 로그를 확인하세요|Connection server unavailable · check the application log|连接服务器不可用 · 请查看应用运行日志
+연결 코드|Connection code|连接码
+연결을 확인해 주세요.|Check the connection.|请检查连接。
+연습은 2분이며 온도 조절만 연습합니다. 도로 대응은 미리 보여주지 않습니다.|Practice lasts two minutes and covers temperature controls. Driving responses are introduced in the main trials.|练习为2分钟，仅练习温度调节。道路应对操作在正式轮次中介绍。
+예: P01|e.g. P01|例如：P01
+왼쪽부터 순서대로 진행|Proceed from left to right|从左至右依次进行
+요청 내용을 확인하고 이 요청 실행을 눌러야 반영|Review the request and press Execute this request to apply it|确认请求内容后，点击执行此请求才会生效
+요청을 처리하지 못했어요.|The request could not be processed.|无法处理请求。
+운영 메뉴|Operator menu|操作菜单
+음성 모델 준비 중 또는 대기 중|Speech model preparing or idle|语音模型准备中或待机中
+음성 인식 상태를 확인하고 있어요.|Checking speech recognition status.|正在检查语音识别状态。
+음성 인식 준비|Prepare speech recognition|准备语音识别
+음성 입력|Speech input|语音输入
+정체는 약 60초, 졸음운전은 약 30초의 정상 주행 후 상황이 점점 만들어집니다. OFF와 ON의 물리 주행 조건은 같습니다.|Congestion develops after about 60 seconds and drowsy driving after about 30 seconds of normal driving. OFF and ON use the same physical driving conditions.|正常行驶约60秒后逐渐出现拥堵，约30秒后逐渐出现疲劳驾驶情况。OFF和ON的物理行驶条件相同。
+주행 중 · 내비게이션에서 상황과 대응 확인|Driving · view the situation and responses in navigation|行驶中 · 请在导航界面查看情况及应对
+주행 중단|Drive stopped|行驶已中断
+준비 완료, 탑승객 출발 대기|Ready · waiting for the passenger to depart|已就绪 · 等待乘客出发
+준비 완료. 내비게이션에서 출발하세요.|Ready. Press Depart in navigation.|已就绪。请在导航界面点击出发。
+지금 회차|Current trial|当前轮次
+참가자 ID|Participant ID|参与者ID
+참가자 ID를 등록하고 회차를 선택하면 실험 기록이 저장됩니다.|Register a participant ID and select a trial to save experiment records.|登记参与者ID并选择轮次后，将保存实验记录。
+참가자 ID를 입력하거나 테스트를 선택해 주세요.|Enter a participant ID or select test mode.|请输入参与者ID或选择测试模式。
+참가자 등록 없이 테스트|Test without participant registration|不登记参与者，直接测试
+참가자 언어|Language|语言
+참가자 화면은 기존 내비게이션으로 열림|The participant view opens in navigation|参与者界面将在导航中打开
+참가자와 회차|Participant and trial|参与者与轮次
+카메라와 주행 제어 준비 중|Preparing cameras and driving controls|正在准备摄像头和行驶控制
+한 번 더 누르면 회차를 중단해요|Press again to stop this trial|再次点击以中断本轮
+현재 네트워크 확인 중|Checking the current network|正在检查当前网络
+현재 연구실 PC 내비게이션 연결 QR|QR code for navigation on this lab PC|连接此实验室电脑导航的二维码
+현재 회차: 참가자 기록 저장 중 · 설문과 UX·주행 신호를 같은 회차에 보관|Current trial: recording participant data · surveys, interactions and vehicle signals are saved together|当前轮次：正在记录参与者数据 · 问卷、交互及车辆信号按同一轮次保存
+현재 회차: 참가자 없는 테스트 · 설문은 실험 DB에 저장되지 않음|Current trial: anonymous test · survey responses are not stored in the experiment database|当前轮次：无参与者测试 · 问卷回答不存入实验数据库
+홍익 DRIVE, 실험 진행|Hongik DRIVE · Experiment setup|弘益 DRIVE · 实验设置
+회차 운영|Running a trial|轮次操作
+회차 운영과 인터뷰 안내|Trial and interview guide|轮次操作与访谈指南
+회차 위 표시로 상태 확인: 다음, 진행 중, 완료|Trial badges show Next, In progress and Complete|轮次上方标记显示下一轮、进行中和已完成
+회차 종료 후 설문과 인터뷰를 마치고 다음 회차를 준비하세요. 알림 노출 시각은 시선 측정이 아닙니다.|Complete the survey and interview before preparing the next trial. Alert display timestamps do not measure gaze.|本轮结束后，请完成问卷和访谈，再准备下一轮。提示显示时间无法用于测量视线。
+회차 종료, 설문 제출 후 다음 회차|Trial ended · submit the survey before the next trial|本轮结束 · 提交问卷后进入下一轮
+회차 종료. 설문과 인터뷰를 마친 뒤 다음 회차를 선택하세요.|Trial ended. Complete the survey and interview, then select the next trial.|本轮已结束。请完成问卷和访谈，再选择下一轮。
+회차 중단, 감속 정차|End trial and slow to a stop|中断本轮并减速停车
+회차 중단, 감속 정차 중|Ending trial and slowing to a stop|正在中断本轮并减速停车
+회차 후 질문|Post-trial questions|轮次结束后的提问
+회차를 고르면 주행 준비|Select a trial to prepare the drive|选择轮次以准备行驶
+선택 전|Not selected|尚未选择
+진행 중|In progress|进行中
+완료|Complete|已完成
+대기|Waiting|等待
+다음|Next|下一步
+S1 정체|S1 Congestion|S1 拥堵
+S2 졸음운전|S2 Drowsy driving|S2 疲劳驾驶
+준비 중|Preparing|准备中
+안전벨트를 맸어요|My seat belt is fastened|我已系好安全带
 출발할까요?|Ready to depart?|准备出发了吗？
 예상 시간|Estimated time|预计用时
 요청 확인|Review request|确认请求

@@ -14,7 +14,7 @@ const {chromium}=req('playwright');
   return route.fulfill({status:204});
  });await page.goto('https://start.test/');
  assert.equal(await page.locator('#rounds button').count(),5);assert.match(await page.locator('h1').evaluate(e=>getComputedStyle(e).fontFamily),/Pretendard/);
- await page.locator('#passenger-language').selectOption('zh');await page.locator('#voice-output').selectOption('tablet');await page.locator('#test').check();await page.locator('#rounds button').nth(2).click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('준비 중'));assert.equal(sent.length,1);assert.equal(sent[0].experiment_index,2);assert.equal(sent[0].open_navigation,true);assert.equal(sent[0].language,'zh');assert.equal(sent[0].voice_output,'tablet');
+ await page.locator('#passenger-language').selectOption('zh');await page.locator('#voice-output').selectOption('tablet');await page.locator('#test').check();const selected=page.waitForRequest(r=>new URL(r.url()).pathname==='/api/select');await page.locator('#rounds button').nth(2).click();await selected;await page.waitForFunction(()=>document.querySelector('#rounds button.current')!==null);assert.equal(sent.length,1);assert.equal(sent[0].experiment_index,2);assert.equal(sent[0].open_navigation,true);assert.equal(sent[0].language,'zh');assert.equal(sent[0].voice_output,'tablet');
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  assert.deepEqual(errors,[]);console.log('PASS start typography, anonymous selection payload, five rounds and responsive width');
