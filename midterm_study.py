@@ -147,10 +147,10 @@ class StudyRequests:
         self.action=action;self.phase='queued';self.pending_at=sc.elapsed;self.direct_input=bool(direct)
         from research_voice import intent_delay,INTENT_ACTIONS,INTENT_LINES
         language=getattr(self,'voice_language',getattr(self.bridge,'language','ko'))
-        # A passenger option already ran its 3 s countdown on screen, so it starts on the next tick and the
-        # acknowledgement plays alongside it. Fixed buttons and typed or spoken requests keep the voice-length wait.
-        passenger_option=not fixed and not direct
-        self.request_delay=0. if action=='horn' or passenger_option else self.ack_delays[(language,action)] if (language,action) in self.ack_delays else intent_delay(action,language)
+        # Cards and the fixed stop already counted down in the passenger UI.
+        # Their acknowledgement can play while the response is under way.
+        waited_in_ui=(not fixed and not direct) or (fixed and action=='safe_stop')
+        self.request_delay=0. if action=='horn' or waited_in_ui else self.ack_delays[(language,action)] if (language,action) in self.ack_delays else intent_delay(action,language)
         # highbeam has no recorded acknowledgement line, so it only gets the cancel hint.
         intent_key=INTENT_ACTIONS.get(action);self.feedback=(INTENT_LINES[intent_key][0]+' ' if intent_key else '')+'실행 전까지 취소할 수 있어요.'
         self.summary='';self.status=None;self.cancelled=False;self.view_seen=False

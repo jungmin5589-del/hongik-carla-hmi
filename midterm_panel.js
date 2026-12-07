@@ -178,7 +178,7 @@ function returnToSelection(confirmedHorn=false){
 function render(){
  if(!event)return;
  const outcome=event.outcome||{},resolving=outcome.phase&&outcome.phase!=='idle',complete=scenarioComplete();
- if(complete&&!endingDismissed){dialog.hidden=true;dialog.removeAttribute('data-help-receipt')}
+ if(complete&&!endingDismissed){dialog.hidden=true;dialog.removeAttribute('data-help-receipt');dialog.removeAttribute('data-fixed-stop')}
  if(resolving){phase='result';selected=null;optionsReady=false}
  $('research-ending').hidden=!complete||endingDismissed;
  replay.hidden=!complete;replay.disabled=replayBusy;
@@ -279,7 +279,7 @@ async function revealOptions(){
  if(!dialogReady||busy){explanationFinished=true;return}
  stopSpeech();phase='options';render();await prepareOptions();
 }
-function hidePanel(){clearTimeout(helpReturnTimer);if(dialog.hidden)return;clearFixedCountdown();clearTimeout(explanationTimer);stopSpeech();generation++;dialog.hidden=true;dialog.removeAttribute('data-help-receipt');phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;launch.setAttribute('aria-expanded','false');render()}
+function hidePanel(){clearTimeout(helpReturnTimer);if(dialog.hidden)return;clearFixedCountdown();clearTimeout(explanationTimer);stopSpeech();generation++;dialog.hidden=true;dialog.removeAttribute('data-help-receipt');dialog.removeAttribute('data-fixed-stop');phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;launch.setAttribute('aria-expanded','false');render()}
 window.HongikPanel={hide:hidePanel,isOpen:()=>!dialog.hidden};
 function close(){
  clearTimeout(explanationTimer);clearTimeout(helpReturnTimer);
@@ -289,7 +289,7 @@ function close(){
  if(event?.study?.cancellable)record('study_cancel_pending',{reason:'explicit close'});
  if(countdown){record('study_cancel',{choice:countdown.option.action,reason:'countdown_closed',remaining_s:countdown.left});clearTimeout(countdown.timer);countdown=null}
  record('study_close',{choice:selected?.action||'',phase});generation++;
- dialog.hidden=true;dialog.removeAttribute('data-help-receipt');phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;
+ dialog.hidden=true;dialog.removeAttribute('data-help-receipt');dialog.removeAttribute('data-fixed-stop');phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;
  launch.setAttribute('aria-expanded','false');lastFocus?.focus();render();
 }
 async function choose(option){
@@ -399,7 +399,7 @@ async function execute(){
   if(help){dialog.setAttribute('data-help-receipt','');dialog.hidden=false;scheduleHelpReturn()}
   localFeedback=help?'':requestedLabel+' · '+(result.message||'요청을 받았어요.');
   feedbackBaseline=event.feedback||'';
- }catch(error){if(valid()){phase='options';selected=null;if(help)dialog.hidden=false;showError(error)}}
+ }catch(error){if(valid()){if(action==='study_fixed_stop'){fixedStopSent=null;dialog.removeAttribute('data-fixed-stop')}phase='options';selected=null;if(help)dialog.hidden=false;showError(error)}}
  finally{if(valid()){busy=false;render()}}
 }
 // The help call resolves nothing in the study, so the receipt only stays up for a moment
@@ -422,9 +422,22 @@ function fixedRequest(action,label){
  if(busy||!event||event.pending)return;
  selected={action,label,fixed:true};phase='confirm';dialogReady=true;optionsReady=false;
  if(action==='study_fixed_stop'){
+  fixedStopSent={session:session?.session_id,at:performance.now(),queued:false};
+  dialog.setAttribute('data-fixed-stop','');
   dialog.removeAttribute('data-help-receipt');dialog.hidden=false;endingDismissed=true;render();
  }
  execute();
+}
+// A stop sent after the footer ring skips the server's queued countdown in the panel.
+let fixedStopSent=null;
+function foldFixedStop(next,sessionId){
+ const sent=fixedStopSent;if(!sent)return;
+ const st=next?.study;
+ if(sent.session!==sessionId||(!sent.queued&&performance.now()-sent.at>5000)){fixedStopSent=null;return}
+ if(st?.action!=='safe_stop'||st.phase!=='queued'){if(sent.queued||(st?.phase&&!['idle','queued'].includes(st.phase)))fixedStopSent=null;return}
+ sent.queued=true;
+ next.study={...st,phase:'applying',countdown_s:null};
+ if(!next.outcome?.phase||next.outcome.phase==='idle')next.outcome={...(next.outcome||{}),action:'safe_stop',phase:'applying'};
 }
 $('research-fixed-help').onclick=()=>beginFixedCountdown('study_fixed_help');$('research-fixed-stop').onclick=()=>beginFixedCountdown('study_fixed_stop');
 // During the 3 s countdown "그냥 둘게요" is the undo: the pending choice is cancelled (logged like the old undo button), then keep-as-is runs as usual.
@@ -474,6 +487,7 @@ window.CockpitUpdate=data=>{
  syncOutput();
  if(window.hongikVoiceMuted){stopSpeech();window.HongikFeedback?.stop()}
  const next=data.session?.navigation?.research_event;
+ foldFixedStop(next,data.session?.session_id);
  const live=Boolean(next&&data.connected&&['ready','running'].includes(data.session?.stage));
  linkLive=live;
  if(!live)clearFixedCountdown();
@@ -485,13 +499,13 @@ window.CockpitUpdate=data=>{
  const fault=Boolean(data.nurec?.drive_guard);root.dataset.fault=String(fault);
  $('research-fixed-help').disabled=fault;$('research-fixed-stop').disabled=fault;
  root.hidden=!live;document.body.classList.toggle('research-driving',live);
- if(!live){clearTimeout(helpReturnTimer);hideNotice();stopSpeech();generation++;dialog.hidden=true;dialog.removeAttribute('data-help-receipt');seen=null;session=null;current=null;event=null;busy=false;opening=false;dialogReady=false;optionsReady=false;return}
+ if(!live){clearTimeout(helpReturnTimer);hideNotice();stopSpeech();generation++;dialog.hidden=true;dialog.removeAttribute('data-help-receipt');dialog.removeAttribute('data-fixed-stop');seen=null;session=null;current=null;event=null;busy=false;opening=false;dialogReady=false;optionsReady=false;return}
  if(session?.session_id!==data.session.session_id){
   clearTimeout(helpReturnTimer);clearFixedCountdown();
   hideNotice();endingDismissed=false;viewAcknowledged=false;
   clearTimeout(explanationTimer);stopSpeech();
   generation++;seen=null;unread=false;phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;
-  dialog.hidden=true;dialog.removeAttribute('data-help-receipt');localFeedback='';feedbackBaseline='';signature=null;launch.setAttribute('aria-expanded','false');
+  dialog.hidden=true;dialog.removeAttribute('data-help-receipt');dialog.removeAttribute('data-fixed-stop');localFeedback='';feedbackBaseline='';signature=null;launch.setAttribute('aria-expanded','false');
  }
  session=data.session;current=session.navigation;event=next;latestData=data;launch.disabled=false;
  document.body.classList.add('midterm-study');launch.hidden=event.condition==='A';
@@ -803,16 +817,17 @@ function update(d){
  const act=String(ev?.study?.action||'').replace(/^study_/,'');
  const fromCard=act&&act!=='maintain'&&(ev?.options||[]).some(x=>x.action==='study_'+act);
  const dlg=$('research-dialog'),helpReceipt=dlg.hasAttribute('data-help-receipt');
- const progress=dialogOpen&&(helpReceipt||!off&&(['applying','observing','stopping'].includes(st)||st==='queued'&&fromCard));
+ const fixedStop=act==='safe_stop'&&dlg.hasAttribute('data-fixed-stop');
+ const progress=dialogOpen&&(helpReceipt||(!off||fixedStop)&&(['applying','observing','stopping'].includes(st)||st==='queued'&&fromCard));
  let pv=$('research-progress');
  if(!pv&&dlg){dlg.insertAdjacentHTML('beforeend','<section id="research-progress" hidden aria-live="polite"><h2 id="prog-title">요청을 확인했어요</h2><p id="prog-request"></p><dl id="prog-summary"><dt id="prog-situation-label">상황</dt><dd id="prog-situation"></dd><dt>결과</dt><dd id="prog-result"></dd></dl></section>');pv=$('research-progress')}
  if(pv){pv.hidden=!progress;body.classList.toggle('progress-view',progress);
   if(helpReceipt)pv.dataset.ko='off';else delete pv.dataset.ko;
   if(progress){const o=ev?.outcome||{};
    $('prog-title').textContent=helpReceipt?'고객센터에 연결 요청을 보냈어요':'요청을 확인했어요';
-   $('prog-request').textContent=helpReceipt?'실험 중에는 실제로 연결되지 않아요':(ev?.options||[]).find(x=>x.action==='study_'+act)?.label||window.HongikRequestName?.(act)||'';
-   const situation=helpReceipt?(ev?.active?ev.headline||ev.title||'':''):ev?.headline||ev?.title||'';
-   $('prog-situation-label').hidden=$('prog-situation').hidden=helpReceipt&&!situation;
+   $('prog-request').textContent=helpReceipt?'실험 중에는 실제로 연결되지 않아요':fixedStop?'길가에 정차':(ev?.options||[]).find(x=>x.action==='study_'+act)?.label||window.HongikRequestName?.(act)||'';
+   const situation=helpReceipt?(ev?.active?ev.headline||ev.title||'':''):fixedStop&&off?'':ev?.headline||ev?.title||'';
+   $('prog-situation-label').hidden=$('prog-situation').hidden=(helpReceipt||fixedStop)&&!situation;
    $('prog-situation').textContent=situation;
    // The server's progress line stays in the driving request view until there is a result.
    const running=String(ev?.study?.progress||o.message||ev?.feedback||'').replace(/\s*실행 전까지 취소할 수 있어요\.?\s*$/,'');
