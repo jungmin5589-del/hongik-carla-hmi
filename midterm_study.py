@@ -47,14 +47,25 @@ OPTIONS = {
 }
 
 COPY = {
- 'congestion':('앞이 서행 차량으로 막혀 있어요','앞차는 느리게 가고, 오른쪽에는 대형차가 촘촘히 지나가요. 왼쪽에도 빠른 차량이 이어지고 있어요.','앞차와 거리를 유지하고 왼쪽 차로의 진입 공간을 확인하고 있어요.'),
+ 'congestion':('전방에 차량 정체가 지속되고 있어요','앞차와 오른쪽 대형차는 느리게 가고, 왼쪽 차로에는 빠른 차량이 이어지고 있어요','앞차와 거리를 유지하고 왼쪽 차로의 진입 공간을 확인하고 있어요'),
  'fog':('짙은 안개 때문에 천천히 가고 있어요','안개가 짙어져 전방 시야가 제한되고 있어요.','속도를 낮추고 앞차와의 간격을 유지하고 있어요.'),
- 'night':('앞차가 차선을 넘나들고 있어요','앞 차량이 좌우로 흔들리며 차선 경계에 접근하고 있어요.','앞차의 움직임을 살피고 차로를 유지하며 따라가고 있어요.'),
+ 'night':('전방 차량의 이상 주행을 감지했어요','앞차의 속도가 일정하지 않고 차선 외로 불규칙하게 흔들리고 있어요','앞차와의 안전 거리를 평소보다 넓히고 추월이나 회피가 가능한 옆 차로 공간을 살피고 있어요'),
  'yield':('보행자가 건너지 않고 서 있어요','횡단보도 옆 보행자가 손짓하며 앞뒤로 움직이고 있어요.','횡단 여부를 확인하며 완전히 멈춰 기다리고 있어요.'),
  'carpool':('차 밖에서 누군가 문 쪽으로 다가왔어요','동승자를 기다리는 중 한 사람이 다가와 창문을 두드리고 있어요.','문을 닫은 채 대기하고 주변 사람과 이동 공간을 확인하고 있어요.'),
  'rattle':('차 바깥에서 반복적인 소리가 들려요','주행 중 차체 바깥에서 긁히거나 떨리는 듯한 소리가 들려요.','현재 주행 상태를 확인하고 있어요. 소리의 원인은 아직 확인되지 않았어요.'),
  'cargo':('전방에 낙하물이 있어 감속하고 있어요','앞 트럭에서 떨어진 물체가 도로에 남아 있어요.','물체 앞에서 감속하고 통과할 공간을 확인하고 있어요.')
 }
+
+
+HEADLINE={'congestion':'전방에 서행 차량으로 막혀 있어요','night':'앞차의 움직임이 불안정해 주의가 필요해요'}
+
+# 결과 line while a chosen option runs (queued, applying). S1 merge is a lane change into 1차로, S2 pass is the
+# overtake; each has a waiting line and a line once the car has started moving across.
+PROGRESS={
+ 'congestion':{'merge':('1차로에 안전한 틈이 생기길 기다리고 있어요','1차로로 차선을 변경하고 있어요'),
+               'highbeam':'앞차에 상향등을 깜빡이고 있어요','widen':'앞차와 거리를 두고 서행 상태를 유지하고 있어요'},
+ 'night':{'pass':('옆 차로에 안전한 틈이 생기길 기다리고 있어요','옆 차로로 이동해 앞차를 추월하고 있어요'),
+          'horn':'앞차에 경적을 울리고 있어요','widen':'앞차와 안전거리를 넓히고 있어요'}}
 
 
 class StudyMixin:
@@ -136,8 +147,12 @@ class StudyRequests:
         self.action=action;self.phase='queued';self.pending_at=sc.elapsed;self.direct_input=bool(direct)
         from research_voice import intent_delay,INTENT_ACTIONS,INTENT_LINES
         language=getattr(self,'voice_language',getattr(self.bridge,'language','ko'))
-        self.request_delay=0. if action=='horn' else self.ack_delays[(language,action)] if (language,action) in self.ack_delays else intent_delay(action,language)
-        self.feedback=INTENT_LINES[INTENT_ACTIONS[action]][0]+' 실행 전까지 취소할 수 있어요.'
+        # Cards and the fixed stop already counted down in the passenger UI.
+        # Their acknowledgement can play while the response is under way.
+        waited_in_ui=(not fixed and not direct) or (fixed and action=='safe_stop')
+        self.request_delay=0. if action=='horn' or waited_in_ui else self.ack_delays[(language,action)] if (language,action) in self.ack_delays else intent_delay(action,language)
+        # highbeam has no recorded acknowledgement line, so it only gets the cancel hint.
+        intent_key=INTENT_ACTIONS.get(action);self.feedback=(INTENT_LINES[intent_key][0]+' ' if intent_key else '')+'실행 전까지 취소할 수 있어요.'
         self.summary='';self.status=None;self.cancelled=False;self.view_seen=False
         self.safe_checked=False;self.safe_bay=None;self.lane_started=False;self.safe_stable=0.;self.stopped=0.;self.observed=0.
         sc.log('request_queued',action=action,countdown_s=self.request_delay,condition=self.condition,fixed_button=fixed)
@@ -254,7 +269,7 @@ class StudyRequests:
     def finish_horn(self,confirmed=True):
         sc=self.sc;self.phase='complete';self.status='achieved' if confirmed else 'unfulfilled'
         if self.bridge and hasattr(self.bridge,'command'):self.bridge.command['mode']='paused'
-        self.summary='클락션을 한 번 울리고 주행을 종료했어요.' if confirmed else '경적 재생 완료를 확인하지 못해 주행을 종료했어요.'
+        self.summary=('앞차에 경적을 한 번 울려 주의 알람을 전달했어요' if sc.profile=='night' else '클락션을 한 번 울리고 주행을 종료했어요.') if confirmed else '경적 재생 완료를 확인하지 못해 주행을 종료했어요.'
         self.feedback=self.summary;sc.completed=True;sc.completion_reason='horn_audio_finished' if confirmed else 'horn_audio_timeout'
         sc.action_complete=confirmed;sc.feedback=self.summary;sc.outcome.phase='complete';sc.outcome.status=self.status;sc.outcome.summary=self.summary
         sc.log('request_completed',action='horn',status=self.status,reason=sc.completion_reason)
@@ -453,9 +468,10 @@ class StudyRequests:
             return '확인한 정차 공간으로 이동해 멈췄어요.'+(' 이용을 마칠 수 있어요.' if a=='end_ride' else ' 주변 상황을 확인하고 있어요.')
         return {
           'horn':'경적을 한 번 울렸어요. 앞차의 움직임을 살피며 주행했어요.',
+          'highbeam':'상향등을 두 번 점멸하고 주변 흐름을 확인했어요.',
           'widen':f'감속해 앞차와 약 {sc.desired_gap:g}m 간격을 확보했어요.',
           'lateral':'차로 안에서 옆 트럭과의 간격을 넓혔어요.',
-          'merge':'왼쪽 차로의 공간을 확인하고 차로를 변경했어요.',
+          'merge':'1차로 상태를 확인 후 차선을 변경했어요' if sc.profile=='congestion' else '왼쪽 차로의 공간을 확인하고 차로를 변경했어요.',
           'pass':'왼쪽 차로로 이동해 앞차를 지나갔어요.',
           'slow':'속도를 더 낮추고 주행 상태를 확인했어요.',
           'inspect':'주변 위치와 현재 차량 상태를 자세히 표시했어요. 확인되지 않은 원인은 계속 살피고 있어요.',
@@ -479,6 +495,11 @@ class StudyRequests:
     def turn_signal(self):
         return 'left' if self.indicator_requested() and (self.phase=='queued' or not self.lane_started or abs(self.offset-self.target_offset)>.35) else None
 
+    def progress(self):
+        if self.phase not in ('queued','applying'):return ''
+        line=PROGRESS.get(self.sc.profile,{}).get(self.action,'')
+        return line[1 if self.lane_started else 0] if isinstance(line,tuple) else line
+
     def public(self):
         sc=self.sc
         elapsed=sc.elapsed-self.pending_at if self.pending_at is not None else 0.
@@ -486,7 +507,7 @@ class StudyRequests:
                     condition=self.condition,cancellable=not self.finish_after_horn and self.phase in ('queued','applying','observing'),
                     repeatable=self.phase=='observing' and self.action in ('horn','widen','lateral','inspect'),
                     repeat_count=self.repeat_count,view_seen=self.view_seen,service_end=self.service_end,
-                    turn_signal=self.turn_signal(),turn_signal_requested=self.indicator_requested(),safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
+                    turn_signal=self.turn_signal(),turn_signal_requested=self.indicator_requested(),safe_bay=self.safe_bay,offset_m=self.offset,lane_started=self.lane_started,progress=self.progress(),finish_after_horn=self.finish_after_horn,request_elapsed_s=round(max(0.,sc.elapsed-(self.started_at or sc.elapsed)),2),
                     source='scripted passenger request and physical CARLA state; not live remote assistance')
 
 
@@ -623,6 +644,9 @@ def enrich_navigation(data,b):
                  feedback=study.feedback or sc.feedback,options=b.navigation.options(),staged_options=False,
                  hide_eta=True,live_detail=detail,condition=study.condition,level=level,study=study.public(),
                  outcome=study.outcome() if study.phase!='idle' else sc.outcome.public())
+    # Option panel title in the final design. The alert banner keeps the COPY title.
+    if sc.onset and sc.profile in HEADLINE:event['headline']=HEADLINE[sc.profile]
+    else:event.pop('headline',None)
     if sc.profile=='congestion':
         from voice_bank import narration
         event['narration']=narration('congestion',sc.onset,sc.completed)

@@ -76,3 +76,260 @@
  addEventListener('hongik-language-changed',marks);
  marks();poll();
 })(globalThis);
+
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+if(typeof document==='undefined'||!document.getElementById('questionnaires'))return;
+const path='/api/experiment/questionnaires';
+const rounds=$('questionnaire-rounds'),dialog=$('interview-dialog'),fields=$('interview-fields');
+const form=$('interview-form'),status=$('interview-status'),closing=$('closing-interview'),startFinal=$('start-final');
+let dashboard=null,editing=null,saving=false,loading=false;
+const profileName=profile=>profile==='congestion'?'S1 정체':'S2 졸음운전';
+const roundName=round=>profileName(round.profile)+', '+(round.condition==='AI_ON'?'AI O':'AI X');
+
+async function request(body,endpoint=path){
+ const response=await fetch(endpoint,body?{
+  method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+ }:{cache:'no-store'});
+ const data=await response.json();
+ if(!response.ok||data.error)throw Error(data.error||'기록 서버 연결을 확인해 주세요.');
+ return data;
+}
+const displayPath='/api/experiment/interview-question';
+const displayStatus=$('interview-display-status'),endQuestion=$('end-interview-question');
+let activeQuestion=null,changingQuestion=false;
+const sameQuestion=(a,b)=>a.id===b.id&&a.trial_id===b.trial_id;
+
+function updateQuestionControls(message=''){
+ displayStatus.textContent=message;
+ endQuestion.hidden=!editing?.id||!activeQuestion;
+ endQuestion.disabled=changingQuestion;
+ for(const row of editing?.rows||[]){
+  if(!row.show)continue;
+  row.show.setAttribute('aria-pressed',String(Boolean(activeQuestion&&sameQuestion(activeQuestion.question,row.question))));
+  row.show.disabled=changingQuestion||!editing.canDisplay;
+ }
+}
+function clearQuestion(){
+ const current=activeQuestion;
+ if(!current)return;
+ if(current.clearing)return current.clearing;
+ current.clearing=request({owner:current.owner,action:'clear',presentation_id:current.presentationId},displayPath)
+  .then(()=>{if(activeQuestion===current){activeQuestion=null;updateQuestionControls()}})
+  .finally(()=>{current.clearing=null});
+ return current.clearing;
+}
+async function showQuestion(row){
+ if(changingQuestion||row.field.hidden||!editing?.canDisplay)return;
+ const editor=editing,{question}=row;
+ changingQuestion=true;
+ updateQuestionControls();
+ let message='';
+ try{
+  if(activeQuestion?.clearing)await activeQuestion.clearing;
+  if(editing!==editor||!dialog.open||!row.field.isConnected||row.field.hidden)return;
+  const selected=editor.rows.find(row=>row.question.id==='X3a')?.read();
+  const result=await request({owner:editor.owner,action:'show',trial_id:editor.id,question_id:question.id,question_trial_id:question.trial_id,wanted:selected},displayPath);
+  activeQuestion={owner:editor.owner,question,presentationId:result.presentation_id};
+  if(editing!==editor||!dialog.open||row.field.hidden)await clearQuestion();
+ }catch(e){message=e.message}
+ finally{changingQuestion=false;updateQuestionControls(message)}
+}
+async function dismissQuestion(){
+ try{await clearQuestion()}
+ catch(e){updateQuestionControls(e.message)}
+}
+endQuestion.onclick=dismissQuestion;
+
+function updateDashboard(data){
+ const changed=JSON.stringify(dashboard?.trials)!==JSON.stringify(data.trials);
+ if(editing&&editing.owner!==data.owner&&dialog.open)endInterview();
+ dashboard=data;
+ if(editing?.id){
+  editing.canDisplay=data.trials.find(t=>t.id===editing.id)?.can_display;
+  updateQuestionControls(displayStatus.textContent);
+ }
+ if(changed){
+  rounds.replaceChildren();
+  for(const round of [...data.trials].reverse()){
+   const button=document.createElement('button');
+   button.type='button';button.className='btn-secondary';
+   button.textContent=roundName(round)+(round.record?' (저장됨)':'');
+   button.onclick=()=>openInterview(round.id);
+   rounds.append(button);
+  }
+ }
+ $('questionnaire-status').textContent=data.trials.length?'완료한 회차를 선택해 인터뷰를 기록하세요.':'주행이 끝나면 해당 회차의 인터뷰를 기록할 수 있어요.';
+ closing.disabled=!data.closing.ready||saving;
+ startFinal.disabled=!data.closing.record||data.final.started||saving;
+ $('open-final').hidden=!(window.HMIDemo&&data.final.started&&!data.final.submitted);
+ $('final-status').textContent=data.final.submitted?'마지막 설문 제출 완료':data.final.started?'태블릿에서 응답 대기 중':data.closing.ready?'녹화 인터뷰를 저장하면 마지막 설문을 시작할 수 있어요.':'모든 본 주행 후 녹화 인터뷰를 열 수 있어요.';
+ if(dialog.open&&editing?.id){
+  const questions=data.trials.find(t=>t.id===editing.id)?.schema.questions;
+  if(questions&&questions.map(q=>q.id).join()!==editing.rows.map(row=>row.question.id).join()){
+   const answers=readAnswers(false);
+   renderFields(questions,answers);
+  }
+ }
+}
+async function refresh(){
+ if(loading||saving)return;
+ loading=true;
+ try{const data=await request();if(!saving)updateDashboard(data)}
+ catch{$('questionnaire-status').textContent='인터뷰 기록을 불러오지 못했어요.'}
+ finally{loading=false}
+}
+
+function rankControl(question,value){
+ const order=Array.isArray(value)?[...new Set(value.filter(card=>question.options.includes(card)))]:[];
+ const group=document.createElement('div');
+ group.id='interview-cards';
+ const buttons=question.options.map(option=>{
+  const button=document.createElement('button');
+  button.type='button';button.className='btn-secondary';
+  const name=document.createElement('span'),rank=document.createElement('strong');
+  name.textContent=option;button.append(name,rank);
+  button.onclick=()=>{
+   const index=order.indexOf(option);
+   if(index===-1)order.push(option);else order.splice(index,1);
+   update();
+  };
+  group.append(button);
+  return {button,rank,option};
+ });
+ function update(){
+  for(const {button,rank,option} of buttons){
+   const position=order.indexOf(option)+1;
+   button.setAttribute('aria-pressed',String(position>0));
+   rank.textContent=position?position+'위':'';
+  }
+ }
+ update();
+ return {element:group,value:()=>[...order]};
+}
+function renderFields(questions,answers){
+ fields.replaceChildren();
+ editing.rows=questions.map(question=>{
+  const field=document.createElement('fieldset'),legend=document.createElement('legend'),id=document.createElement('span');
+  id.className='interview-id';id.textContent=question.id;
+  legend.append(id,document.createTextNode(question.label));field.append(legend);
+  const value=question.trial_id?answers[question.id]?.[question.trial_id]:answers[question.id];
+  if(question.hint||question.trial_id){
+   const hint=document.createElement('p');
+   hint.className='muted';
+   hint.textContent=[question.trial_id?profileName(question.profile):'',question.elapsed_s==null?'':'주행 '+question.elapsed_s+'초',question.hint].filter(Boolean).join(', ');
+   field.append(hint);
+  }
+  let read;
+  if(question.kind==='rank'){
+   const control=rankControl(question,value);
+   field.append(control.element);read=control.value;
+  }else if(question.kind==='yesno'){
+   for(const [option,label] of [['yes','예'],['no','아니오']]){
+    const choice=document.createElement('label'),input=document.createElement('input');
+    input.type='radio';input.name=question.id;input.value=option;input.checked=value===option;
+    choice.append(input,document.createTextNode(label));field.append(choice);
+    input.onchange=updateConditions;
+   }
+   read=()=>field.querySelector('input:checked')?.value;
+  }else if(question.kind==='seconds'){
+   const label=document.createElement('label'),input=document.createElement('input');
+   input.type='number';input.min='0';input.step='any';input.value=value??'';
+   label.append(document.createTextNode('주행 시간(초)'),input);field.append(label);
+   read=()=>input.value===''?undefined:input.valueAsNumber;
+  }else{
+   const input=document.createElement('textarea');
+   input.rows=3;input.maxLength=1000;input.value=value??'';
+   input.setAttribute('aria-label',question.label);field.append(input);
+   read=()=>input.value.trim();
+  }
+  const row={question,field,read};
+  if(editing.id){
+   const actions=document.createElement('div'),show=document.createElement('button');
+   actions.className='interview-question-actions';
+   show.type='button';show.className='btn-secondary';show.textContent='질문 띄우기';
+   show.setAttribute('aria-pressed',String(Boolean(activeQuestion&&sameQuestion(activeQuestion.question,question))));
+   show.disabled=changingQuestion||!editing.canDisplay;
+   show.onclick=()=>showQuestion(row);
+   actions.append(show);field.append(actions);
+   row.show=show;
+  }
+  fields.append(field);
+  return row;
+ });
+ updateConditions();
+}
+function updateConditions(){
+ const wants=editing.rows.find(row=>row.question.id==='X3a')?.read()==='yes';
+ for(const {question,field} of editing.rows){
+  if(question.when!=='wanted')continue;
+  field.hidden=field.disabled=!wants;
+  if(!wants&&activeQuestion&&sameQuestion(activeQuestion.question,question))dismissQuestion();
+ }
+}
+function readAnswers(validate=true){
+ const result={};
+ for(const {question,field,read} of editing.rows){
+  if(field.hidden)continue;
+  const value=read();
+  if(value===undefined||value===''||(Array.isArray(value)&&!value.length))continue;
+  if(validate&&question.kind==='rank'&&value.length!==question.options.length)throw Error('카드 '+question.options.length+'장의 순위를 모두 정해 주세요.');
+  if(question.trial_id)(result[question.id]??={})[question.trial_id]=value;
+  else result[question.id]=value;
+ }
+ return result;
+}
+function openInterview(id=null){
+ const round=dashboard.trials.find(t=>t.id===id);
+ const source=round?{questions:round.schema.questions,record:round.record}:dashboard.closing;
+ editing={owner:dashboard.owner,id,canDisplay:round?.can_display,rows:[]};
+ $('interview-title').textContent=round?roundName(round)+' 인터뷰':'녹화 인터뷰';
+ status.textContent='';
+ const display=dashboard.display;
+ if(id&&!activeQuestion&&display?.trial_id===id){
+  const question=source.questions.find(q=>q.id===display.question_id&&q.trial_id===display.question_trial_id);
+  if(question)activeQuestion={owner:editing.owner,question,presentationId:display.presentation_id};
+ }
+ renderFields(source.questions,source.record?.answers||{});
+ updateQuestionControls();
+ dialog.showModal();
+}
+closing.onclick=()=>openInterview();
+function endInterview(){
+ editing=null;
+ dismissQuestion();
+ if(dialog.open)dialog.close();
+}
+$('close-interview').onclick=endInterview;
+dialog.addEventListener('cancel',event=>{event.preventDefault();endInterview()});
+dialog.addEventListener('close',()=>{if(editing&&!dialog.open)endInterview()});
+form.onsubmit=async event=>{
+ event.preventDefault();
+ if(!editing||saving)return;
+ const current=editing,submit=form.querySelector('button[type=submit]');
+ saving=true;submit.disabled=true;
+ try{
+  const answers=readAnswers();
+  const data=await request({
+   owner:current.owner,action:current.id?'save-round':'save-closing',trial_id:current.id,answers
+  });
+  saving=false;updateDashboard(data);
+  if(editing===current)status.textContent='저장했어요.';
+ }catch(e){if(editing===current)status.textContent=e.message}
+ finally{saving=false;submit.disabled=false}
+};
+startFinal.onclick=async()=>{
+ if(!dashboard||saving)return;
+ saving=true;startFinal.disabled=true;
+ try{
+  const data=await request({owner:dashboard.owner,action:'start-final'});
+  saving=false;updateDashboard(data);
+ }catch(e){
+  $('final-status').textContent=e.message;
+  startFinal.disabled=false;
+ }finally{saving=false}
+};
+refresh();
+setInterval(refresh,3000);
+})();

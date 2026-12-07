@@ -460,6 +460,9 @@ class NativeBridge:
             setting=getattr(self,'experiment_spec',None)
             record_condition=('PRACTICE' if setting['practice'] else 'AI_ON' if setting['ai_enabled'] else 'AI_OFF') if setting else self.condition
             self.research.attach(self.scenario,profile,record_condition,self.language,experiment=setting,context_provider=lambda:driving_context(self))
+            if setting and not self.scenario.research_participant_id:
+                from questionnaire_flow import attach_test
+                attach_test(self,self.scenario,profile,record_condition,setting)
             if modern:
                 self.scenario.study.bind(self,self.condition)
                 # Verify/cache acknowledgement durations before any car moves.
@@ -1127,18 +1130,33 @@ def handler(bridge):
                 if path=='/':self.send(native_home_html(),'text/html; charset=utf-8')
                 elif path=='/lab':self.send((ROOT/'lab_start.html').read_bytes(),'text/html; charset=utf-8')
                 elif path=='/experiment':self.send((ROOT/'experiment.html').read_bytes(),'text/html; charset=utf-8')
+                elif path=='/select':self.send((ROOT/'scenario_select.html').read_bytes(),'text/html; charset=utf-8')
                 elif path in ('/touch-hangul.js','/touch-pinyin.js','/touch-keyboard.js'):
                     self.send((ROOT/path[1:].replace('-','_')).read_bytes(),'application/javascript; charset=utf-8')
                 elif path=='/survey-ui.js':self.send((ROOT/'survey_ui.js').read_bytes(),'application/javascript; charset=utf-8')
                 elif path=='/api/survey':
                     from survey_store import current
-                    with bridge.lock:self.send(current(bridge))
+                    from questionnaire_flow import final_survey
+                    with bridge.lock:
+                        self.send(final_survey(bridge) if parse_qs(urlparse(self.path).query).get('scope')==['final'] else current(bridge))
+                elif path=='/api/experiment/questionnaires':
+                    from questionnaire_flow import questionnaires
+                    with bridge.lock:self.send(questionnaires(bridge))
+                elif path=='/api/experiment/interview-question':
+                    from questionnaire_flow import interview_question
+                    session_id=parse_qs(urlparse(self.path).query).get('session_id',[None])[0]
+                    with bridge.lock:self.send(interview_question(bridge,session_id=session_id))
                 elif path=='/admin/api/survey':
                     from survey_store import read,schema,VERSION
                     trial=parse_qs(urlparse(self.path).query).get('trial',[''])[0]
                     with bridge.research.db() as db:row=db.execute('SELECT condition FROM trials WHERE id=?',(trial,)).fetchone()
+                    from questionnaire_flow import round_definition, read_round
                     record=read(bridge.research,trial)
-                    self.send(dict(record=record,schema=schema(not row or row['condition'] not in ('A','AI_OFF'),(record or {}).get('schema_version',VERSION))))
+                    if row and row['condition'] in ('AI_ON','AI_OFF'):
+                        definition=round_definition(bridge.research,trial,record)
+                    else:
+                        definition=schema(not row or row['condition']!='A',(record or {}).get('schema_version',VERSION))
+                    self.send(dict(record=record,schema=definition,interview=read_round(bridge.research,trial)))
                 elif path=='/experiment-ui.js':self.send((ROOT/'experiment_ui.js').read_bytes(),'application/javascript')
                 elif path.startswith('/api/stt'):
                     from stt_proxy import proxy_get
@@ -1249,8 +1267,9 @@ def handler(bridge):
             if self.headers.get('Origin') not in (None,f'http://127.0.0.1:{PORT}',f'http://localhost:{PORT}'):
                 self.send_error(403);return
             try:
+                parsed=urlparse(self.path);path=parsed.path
                 size=int(self.headers.get('Content-Length','0'))
-                if not 0<size<=(3000000 if self.path=='/api/stt/transcribe' else 65536 if self.path in ('/api/survey','/api/ux-events') else 4096):raise ValueError('Invalid request size')
+                if not 0<size<=(3000000 if path=='/api/stt/transcribe' else 65536 if path in ('/api/survey','/api/ux-events','/api/experiment/questionnaires') else 4096):raise ValueError('Invalid request size')
                 body=json.loads(self.rfile.read(size))
                 if not isinstance(body,dict):raise ValueError('Invalid request')
                 if self.path.startswith('/api/stt/'):
@@ -1259,9 +1278,17 @@ def handler(bridge):
                 elif self.path=='/api/ux-events':
                     from ux_recording import capture
                     with bridge.lock:self.send(capture(bridge,body))
-                elif self.path=='/api/survey':
+                elif path=='/api/survey':
                     from survey_store import current
-                    with bridge.lock:self.send(current(bridge,body))
+                    from questionnaire_flow import final_survey
+                    with bridge.lock:
+                        self.send(final_survey(bridge,body) if parse_qs(parsed.query).get('scope')==['final'] else current(bridge,body))
+                elif path=='/api/experiment/questionnaires':
+                    from questionnaire_flow import questionnaires
+                    with bridge.lock:self.send(questionnaires(bridge,body))
+                elif path=='/api/experiment/interview-question':
+                    from questionnaire_flow import interview_question
+                    with bridge.lock:self.send(interview_question(bridge,body))
                 elif self.path=='/api/emergency/end':
                     with bridge.lock:
                         sc=bridge.scenario
@@ -1292,6 +1319,8 @@ def handler(bridge):
                 elif self.path in ('/api/participant','/api/participant/clear'):
                     with bridge.lock:
                         if bridge.scenario and bridge.scenario.elapsed>0 and not bridge.scenario.completed:raise ValueError('현재 주행이 끝난 뒤 참가자를 변경해 주세요.')
+                        from questionnaire_flow import reset_test
+                        reset_test(bridge)
                         if self.path.endswith('/clear'):
                             bridge.research.clear_participant();participant=None
                         else:participant=bridge.research.participant(body.get('name'))
@@ -1363,6 +1392,8 @@ def main():
     try:server.serve_forever()
     finally:
         bridge.stop.set();bridge.runner.join(8);bridge.research.close();server.server_close()
+        from questionnaire_flow import reset_test
+        reset_test(bridge)
 
 
 if __name__=='__main__':main()

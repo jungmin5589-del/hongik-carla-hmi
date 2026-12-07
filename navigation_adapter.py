@@ -254,7 +254,7 @@ class NavigationAdapter:
         b = self.bridge
         sc = b.scenario
         if sc is None:raise ValueError('시나리오를 먼저 준비해 주세요.')
-        if getattr(b,'state',{}).get('drive_guard') and body.get('action') not in ('study_open','study_close','study_presented','study_cancel_pending','emergency_stop'):
+        if getattr(b,'state',{}).get('drive_guard') and body.get('action') not in ('study_open','study_close','study_presented','study_cancel_pending','study_cancel','study_fixed_help_record','study_help_receipt_return','emergency_stop'):
             raise ValueError('주행 이상이 기록됐어요. 시나리오를 다시 준비한 뒤 출발해 주세요.')
         with self.lock, sc.lock:
             session = body.get('session_id')
@@ -294,6 +294,12 @@ class NavigationAdapter:
                 message = result['feedback']
                 self.options_open = False
                 self.choice = None
+            elif action=='study_fixed_help_record':
+                sc.log('navigation_study_fixed_help',client_event=details)
+                message='요청을 전송했어요'
+            elif action=='study_help_receipt_return':
+                sc.log('navigation_study_help_receipt_return',client_event=details)
+                message='확인했습니다.'
             elif getattr(sc,'study',None) and action in ('study_fixed_help','study_fixed_stop','study_cancel_pending','study_view_opened','study_repeat','study_horn_finished'):
                 message=sc.study.handle(action,details)
                 sc.log('navigation_'+action,client_event=details)

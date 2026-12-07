@@ -170,11 +170,18 @@ class MidtermTests(unittest.TestCase):
             self.assertEqual(study.steering_offset(116.,0.),-1.75)
 
     def test_acknowledgement_delay_uses_current_interface_language(self):
-        self.select('study_widen')
         with patch('research_voice.intent_delay',return_value=6.) as delay:
-            self.cmd('study_widen',language='zh')
-            delay.assert_called_once_with('widen','zh')
+            self.sc.study.voice_language='zh';self.cmd('study_fixed_help')
+            delay.assert_called_once_with('support','zh')
         self.assertEqual(self.sc.study.request_delay,6.)
+
+    def test_passenger_option_starts_without_voice_wait(self):
+        # The screen already counted down 3 s before sending the option.
+        self.select('study_widen')
+        with patch('research_voice.intent_delay',side_effect=AssertionError('Options do not wait for the voice')):
+            self.cmd('study_widen',language='zh')
+        self.assertEqual(self.sc.study.request_delay,0.)
+        self.sc.study.tick(.1,True);self.assertEqual(self.sc.study.phase,'applying')
 
     def test_opening_ai_does_not_end_or_pause_congestion(self):
         self.sc.profile='congestion';self.b.profile='congestion';self.b.command={'mode':'auto'}
@@ -183,7 +190,7 @@ class MidtermTests(unittest.TestCase):
         self.assertEqual(self.b.command['mode'],'auto')
 
     def test_selection_does_not_act_and_countdown_cancel(self):
-        self.select('study_widen');self.cmd('study_widen');self.sc.study.tick(.1,True)
+        self.select('study_widen');self.cmd('study_widen');self.sc.study.tick(.1,False)
         self.assertEqual(self.sc.study.phase,'queued')
         self.cmd('study_cancel_pending');self.sc.tick(4,True,30,6.5);self.sc.study.tick(.1,True)
         self.assertEqual(self.sc.study.phase,'idle');self.assertEqual(self.sc.desired_gap,24.)
@@ -217,10 +224,9 @@ class MidtermTests(unittest.TestCase):
         self.assertEqual(study.targets(30.,0.)[0],0.)
 
     def test_execution_uses_prepared_voice_metadata_without_disk_io(self):
-        self.sc.study.ack_delays={('zh','widen'):6.}
-        self.select('study_widen')
+        self.sc.study.ack_delays={('zh','support'):6.};self.sc.study.voice_language='zh'
         with patch('research_voice.intent_delay',side_effect=AssertionError('No disk reads while moving')):
-            self.cmd('study_widen',language='zh')
+            self.cmd('study_fixed_help')
         self.assertEqual(self.sc.study.request_delay,6.)
 
     def test_widen_requires_measured_gap(self):

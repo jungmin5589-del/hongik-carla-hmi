@@ -38,7 +38,7 @@ class SurveyTests(unittest.TestCase):
   for values in ({},dict(self.answers(),anxiety=8),dict(self.answers(),control=True),dict(self.answers(),unknown='x')):
    with self.assertRaises(ValueError):save(self.store,'trial1',values,True,True)
  def test_off_omits_ai_questions(self):
-  a={k:v for k,v in self.answers().items() if k not in ('notice','fit')};self.assertEqual(validate(a,False,True)['control'],5)
+  a={k:v for k,v in self.answers().items() if k in ('anxiety','frustration','control','understanding')};self.assertEqual(validate(a,False,True)['control'],5)
   with self.assertRaises(ValueError):validate(self.answers(),False,True)
  def test_incomplete_or_stale_trial_rejected(self):
   with self.assertRaises(ValueError):current(self.b,{'session_id':'old','answers':self.answers(),'submit':True})

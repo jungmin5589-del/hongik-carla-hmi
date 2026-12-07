@@ -5,7 +5,9 @@ import unittest
 import uuid
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock, patch
 import numpy as np
+from midterm_study import StudyRequests
 from navigation_adapter import NavigationAdapter
 from scenario2 import Scenario2
 
@@ -45,6 +47,31 @@ class NavigationSafety(unittest.TestCase):
         self.assertEqual(self.sc.horn_count,1)
         self.assertTrue(self.nav.reply(self.sc.session,result['command_id'])['accepted'])
         self.assertFalse(self.nav.reply('old',result['command_id'])['accepted'])
+
+    def test_help_records_once_and_leaves_driving_unchanged(self):
+        self.sc.log = Mock(wraps=self.sc.log)
+        baseline = (self.sc.last_action, self.sc.outcome.phase, self.nav.bridge.command.copy())
+        body = self.body('study_fixed_help_record', choice='study_fixed_help')
+        queued = self.nav.command(body)
+        self.assertEqual(self.nav.command(body), queued)
+        self.assertTrue(self.nav.reply(self.sc.session, queued['command_id'])['accepted'])
+        self.sc.log.assert_called_once_with('navigation_study_fixed_help', client_event={'choice':'study_fixed_help'})
+        self.nav.command(self.body('study_help_receipt_return', auto=True, to='home'))
+        self.assertEqual((self.sc.last_action, self.sc.outcome.phase, self.nav.bridge.command), baseline)
+
+    def test_fixed_stop_starts_on_next_tick_without_waiting_for_voice(self):
+        self.sc.profile = 'night'
+        self.nav.bridge.ego = None
+        self.sc.study = StudyRequests(self.sc)
+        self.sc.study.bind(self.nav.bridge, 'B')
+        with patch('research_voice.intent_delay', side_effect=AssertionError('Fixed stop must not wait for audio')):
+            command = self.nav.command(self.body('study_fixed_stop'))
+        self.assertTrue(self.nav.reply(self.sc.session, command['command_id'])['accepted'])
+        self.assertEqual(self.sc.study.request_delay, 0.)
+        self.assertIn('안전한 정차 공간을 찾아볼게요.', self.sc.study.feedback)
+        with patch.object(self.sc.study, '_execute') as execute:
+            self.sc.study.tick(.1, True)
+            execute.assert_called_once()
 
     def test_cancel_and_close_prevent_execution(self):
         self.choose('study_distance'); self.nav.command(self.body('study_cancel'))

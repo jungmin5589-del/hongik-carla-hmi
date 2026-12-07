@@ -5,13 +5,17 @@ def spec(index,order=0):
  if type(index) is not int or not 0<=index<len(TRIALS):raise ValueError('Invalid trial index')
  key,profile,ai=TRIALS[index]
  return dict(index=index,trial_key=key,profile=profile,ai_enabled=ai,practice=key=='practice',option_order=int(order)%2)
+# Card names and details follow the final passenger design. Action IDs stay the same for the records.
+FINAL_OPTIONS={
+ 'congestion':[('widen','서행 상태 유지하기','차량의 현재 판단에 따른 주행 상태를 유지해요'),
+               ('merge','1차로로 차선 변경하기','안전한 공간이 확보되면 1차로로 이동해요'),
+               ('highbeam','앞차에 상향등 깜빡이기','앞차에 상향등을 두 번 점멸한 뒤 회차를 종료해요.')],
+ 'night':[('widen','안전거리 넓혀 유지하기','차량의 현재 판단에 따른 주행 상태를 유지해요'),
+          ('pass','옆 차로로 추월하기','안전한 공간이 확보되면 옆 차로로 이동해 이상 주행 차량을 지나가요'),
+          ('horn','앞차에 경적 울리기','경적을 한 번 울려 앞차에게 주의 알림을 보내요')]}
 def options(profile,order=0):
  from midterm_study import option
- rows=[option('notify','틈 생기면 알려 줘' if profile=='congestion' else '위험해지면 바로 알려 줘','상황 변화를 계속 확인해 알려드려요.'),option('widen','앞차랑 거리 좀 더 둬 줘' if profile=='congestion' else '거리 더 넓혀 줘','서서히 감속해 앞차와 간격을 확보해요.'),option('merge' if profile=='congestion' else 'pass','틈 나면 바로 1차로로 가 줘' if profile=='congestion' else '안전할 때 앞질러 가 줘','안전한 공간이 확보되면 이동해요.'),option('horn','경적 한 번 울려 줘','경적을 한 번 울린 뒤 회차를 종료해요.')]
- if profile=='congestion':
-  notify,widen,merge,_=rows
-  beam=option('highbeam','상향등을 두 번 깜빡여 줘','앞차에 상향등을 두 번 점멸한 뒤 회차를 종료해요.')
-  return [merge,notify,beam,widen] if order else [notify,widen,beam,merge]
+ rows=[option(*row) for row in FINAL_OPTIONS['congestion' if profile=='congestion' else 'night']]
  return rows if not order else rows[2:]+rows[:2]
 def intent(text,profile):
  t=re.sub(r'\s+','',str(text)).lower()
@@ -83,7 +87,7 @@ class Protocol:
                           feedback=self.feedback,last_request=self.last_request,temperature=self.temperature,request_serial=self.request_serial)
   event=data['session']['navigation']['research_event']
   if not self.setting['ai_enabled'] or self.setting['practice']:
-   event.update(active=False,options=[],description='',situation='',vehicle_action='',title='경로를 따라 주행',narration={},live_detail='',feedback='')
+   event.update(active=False,options=[],description='',situation='',vehicle_action='',title='경로를 따라 주행',narration={},live_detail='',feedback='');event.pop('headline',None)
    data['session']['navigation'].update(title='경로를 따라 주행',body='')
    data['passive']={}
   else:

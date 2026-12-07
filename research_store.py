@@ -103,7 +103,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_event_once ON events(trial_id,json_extract(
         action=extra.get('action') or details.get('choice')
         # Store only study meaning, not tokens, browser/device IDs or world coordinates.
         approved={key:extra[key] for key in ('status','condition','summary','count','repeat_count','reason','trial_key','index','practice','ai_enabled','option_order','speed_kph','gap_m','lane_error_m','lane_offset_m','steering_command','collisions','request_phase') if key in extra}
-        for key in ('phase','options_visible','event_visible','input_source','transcript'):
+        for key in ('phase','options_visible','event_visible','input_source','transcript','source','reason','remaining_s','auto','to'):
             if key in details:approved[key]=details[key]
         for key in ('ux','driving'):
             if isinstance(extra.get(key),dict):approved[key]=extra[key]
@@ -144,6 +144,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_event_once ON events(trial_id,json_extract(
         with self.lock,self.db() as db:
             return [dict(row) for row in db.execute('SELECT * FROM events WHERE trial_id=? ORDER BY id',(trial,))]
     def export_csv(self,kind='trials',date=None):
+        if kind=='interviews':
+            from questionnaire_flow import export_csv
+            return export_csv(self,date)
         if kind=='surveys':
             from survey_store import export_csv
             return export_csv(self,date)
@@ -177,8 +180,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_event_once ON events(trial_id,json_extract(
             backup=self.root/'reset-backups'/(datetime.now().strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
             backup.mkdir(parents=True)
             with self.db() as source,closing(sqlite3.connect(backup/'research.sqlite3')) as dest:source.backup(dest)
-            for kind in ('trials','events','surveys'):(backup/(kind+'.csv')).write_bytes(self.export_csv(kind))
+            for kind in ('trials','events','surveys','interviews'):(backup/(kind+'.csv')).write_bytes(self.export_csv(kind))
             with self.db() as db:
+                db.execute('DELETE FROM round_interviews');db.execute('DELETE FROM interview_records')
                 db.execute('DELETE FROM surveys');db.execute('DELETE FROM events');db.execute('DELETE FROM trials');db.execute('DELETE FROM participants')
             self.current=None;self.heartbeat.clear();self.error='';self.changed()
         self.export()
@@ -218,7 +222,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_event_once ON events(trial_id,json_extract(
         folder=self.root/'exports';folder.mkdir(exist_ok=True)
         with self.lock:self.dirty=False
         # CSV encoding and filesystem/Drive work must not hold the record lock.
-        for kind in ('trials','events','surveys'):
+        for kind in ('trials','events','surveys','interviews'):
             temp=folder/(kind+'.tmp');temp.write_bytes(self.export_csv(kind));os.replace(temp,folder/(kind+'.csv'))
         temporary=folder/'research.tmp.sqlite3'
         with self.lock,self.db() as source,closing(sqlite3.connect(temporary)) as target:source.backup(target)

@@ -265,7 +265,7 @@ class Gateway:
         if not state.get('connected'):raise ValueError('PC와 연결이 끊겼어요. 다시 연결된 뒤 선택해 주세요.')
         if body.get('session_id')!=state.get('session') or body.get('navigation_id')!=state.get('navigation_id'):raise ValueError('이전 주행 알림이에요. 현재 상황을 다시 열어 주세요.')
         allowed=OBSERVATIONS|{o['action'] for o in event.get('options',[])}
-        if event.get('study'):allowed|={'study_cancel_pending','study_view_opened','study_fixed_help','study_fixed_stop'}
+        if event.get('study'):allowed|={'study_cancel_pending','study_view_opened','study_fixed_help','study_fixed_help_record','study_help_receipt_return','study_fixed_stop','study_horn_finished'}
         if event.get('direct_pending'):allowed.add('study_direct_done')
         if (event.get('study') or {}).get('repeatable'):allowed.add('study_repeat')
         if body.get('action') not in allowed:raise ValueError('휴대폰에서 사용할 수 없는 조작입니다.')
@@ -273,7 +273,7 @@ class Gateway:
         if not isinstance(request_id,str) or not 1<=len(request_id)<=128:raise ValueError('요청을 다시 확인해 주세요.')
         details=body.get('client_event') or {}
         if not isinstance(details,dict):raise ValueError('요청 형식을 다시 확인해 주세요.')
-        details={k:details[k] for k in ('choice','options_visible','client_ms','phase','event_visible') if k in details}
+        details={k:details[k] for k in ('choice','options_visible','client_ms','phase','event_visible','reason','remaining_s','language','horn_count','auto','to') if k in details}
         details['source']=source;details['device']=self.pairing.device['id']
         clean=dict(action=body['action'],session_id=body['session_id'],navigation_id=body['navigation_id'],request_id=request_id,client_event=details)
         req=urllib.request.Request('http://127.0.0.1:8774/api/command',data=json.dumps(clean).encode(),headers={'Content-Type':'application/json'})

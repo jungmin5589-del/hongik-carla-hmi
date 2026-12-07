@@ -1,6 +1,17 @@
 /* Click-only Hongik: invitation -> explanation and choices -> confirm -> feedback.
  * Authentic cached Sohee only; no microphone, wake-word or voice inference.
  */
+// Touch display guard (passenger screens only): long press must stay a tap, not a context menu or text
+// selection, and the page must not zoom (pinch, double tap, Ctrl+wheel, Ctrl +/-/0). Inputs keep selection.
+(()=>{if(window.__touchGuard)return;window.__touchGuard=true;
+const editable=t=>t?.closest?.('input,textarea,select,[contenteditable="true"]'),opt={passive:false,capture:true};
+const vp=document.querySelector('meta[name="viewport"]');if(vp)vp.content='width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no';
+for(const type of ['contextmenu','selectstart','dragstart'])addEventListener(type,e=>{if(!editable(e.target))e.preventDefault()},true);
+for(const type of ['gesturestart','gesturechange','gestureend'])addEventListener(type,e=>e.preventDefault(),opt);
+addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},opt);
+addEventListener('wheel',e=>{if(e.ctrlKey)e.preventDefault()},opt);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['+','=','-','_','0'].includes(e.key))e.preventDefault()},true);
+})();
 (()=>{
 'use strict';
 const root=document.createElement('div');root.id='research-ui';root.hidden=true;
@@ -22,11 +33,20 @@ root.innerHTML=`<button id="research-launch" type="button" aria-label="홍익이
  <div id="research-confirmation" hidden><p id="research-confirm-copy"></p><div class="research-confirm-actions">
  <button id="research-back" type="button">선택 취소</button><button id="research-execute" type="button" class="research-primary">실행</button></div></div>
  </div></section>
- <section id="research-ending" hidden role="status" aria-live="polite"><small>홍익이</small><h2>주변 상황을 확인했어요</h2><p id="research-ending-message"></p><p id="research-ending-summary"></p><button id="research-ending-home" type="button">시나리오 선택으로</button></section>`;
+ <section id="research-ending" hidden role="status" aria-live="polite"><small>홍익이</small><h2>요청을 확인했어요</h2><p id="research-ending-message"></p><p id="research-ending-summary"></p><button id="research-ending-home" type="button">시나리오 선택으로</button></section>`;
 document.body.appendChild(root);
 const $=id=>document.getElementById(id),launch=$('research-launch'),dialog=$('research-dialog');
+const fixedPrompt=document.createElement('div');
+fixedPrompt.id='fixed-action-countdown';fixedPrompt.hidden=true;
+fixedPrompt.innerHTML='<section class="fixed-request-card" role="dialog" aria-labelledby="fixed-action-title" aria-describedby="fixed-action-detail"><small class="fixed-request-caption">곧 실행할 요청</small><h2 id="fixed-action-title"></h2><p id="fixed-action-detail"></p><div class="fixed-request-actions"><div class="fixed-request-timer" role="status" aria-live="polite"><span class="fixed-request-ring" aria-hidden="true"></span><span>초 뒤에 실행해요</span></div><button type="button" id="fixed-action-cancel">취소</button></div></section>';
+document.body.append(fixedPrompt);
+const FIXED_REQUESTS={
+ study_fixed_help:{label:'도움 요청',title:'고객센터 연결',detail:'요청을 보내면 상담원 연결까지 시간이 조금 걸려요.',kind:'help',fixed:true},
+ study_fixed_stop:{label:'정차 요청',title:'길가에 정차',detail:'정차할 공간을 확인한 뒤 서서히 멈춰요',kind:'stop',fixed:true}
+};
+
 let current=null,event=null,session=null,seen=null,unread=false,phase='options',selected=null,linkLive=false;
-let busy=false,dialogReady=false,optionsReady=false,opening=false,generation=0,lastFocus=null,signature=null;
+let busy=false,dialogReady=false,optionsReady=false,opening=false,generation=0,lastFocus=null,signature=null,countdown=null;
 let sendTail=Promise.resolve(),localFeedback='',feedbackBaseline='';
 const content=$('research-dialog').querySelector('.research-dialog-content');
 const left=document.createElement('div'),right=document.createElement('div');left.className='midterm-explanation';right.className='midterm-choices';
@@ -36,7 +56,9 @@ const vehicle=document.createElement('section');vehicle.className='midterm-info-
 left.append($('research-feedback'));left.insertAdjacentHTML('beforeend','<section id="research-inspect-view" hidden><small>현재 차량 주변 위치</small><canvas id="research-surroundings" width="360" height="180" aria-label="실제 CARLA 주변 차량 위치"></canvas></section><img id="research-result-frame" alt="실제 주행 결과 화면" hidden>');
 right.append($('research-direct-done'),$('research-options-open'),$('research-options-label'),$('research-options'));
 right.insertAdjacentHTML('beforeend','<button id="research-maintain" type="button">그냥 둘게요</button>');right.append($('research-confirmation'));
-right.insertAdjacentHTML('beforeend','<div id="research-countdown" hidden><p id="research-request-name"></p><strong id="research-countdown-number">3</strong><p>초 뒤 실행합니다</p><button id="research-pending-cancel" type="button">요청 취소</button></div><button id="research-repeat" type="button" hidden>한 번 더</button>');
+// A chosen option waits three seconds before it runs, with one tap to undo (no extra confirm dialog).
+right.querySelector('#research-maintain').insertAdjacentHTML('afterend','<div id="choice-countdown" hidden role="status" aria-live="polite"><i class="cc-bar" aria-hidden="true"></i><span class="cc-copy"><b id="cc-num">3</b>초 뒤에 실행해요</span><button type="button" id="cc-undo">취소</button></div>');
+right.insertAdjacentHTML('beforeend','<div id="research-countdown" hidden><small id="research-countdown-label">곧 실행할 요청</small><p id="research-request-name"></p><p id="research-request-detail"></p><strong id="research-countdown-number">3</strong><p id="research-countdown-unit">초 뒤에 실행해요</p><i id="countdown-bar" aria-hidden="true"><b></b></i><button id="research-pending-cancel" type="button">요청 취소</button></div><button id="research-repeat" type="button" hidden>한 번 더</button>');
 right.insertAdjacentHTML('afterbegin','<section id="research-maneuver-progress" hidden role="status" aria-live="polite"><span class="maneuver-spinner" aria-hidden="true"></span><strong id="maneuver-title"></strong><p id="maneuver-detail"></p></section>');
 content.replaceChildren(left,right);
 root.insertAdjacentHTML('beforeend','<button id="research-fixed-help" class="midterm-fixed" type="button">도움 요청</button><button id="research-fixed-stop" class="midterm-fixed" type="button">정차 요청</button>');
@@ -156,7 +178,7 @@ function returnToSelection(confirmedHorn=false){
 function render(){
  if(!event)return;
  const outcome=event.outcome||{},resolving=outcome.phase&&outcome.phase!=='idle',complete=scenarioComplete();
- if(complete&&!endingDismissed)dialog.hidden=true;
+ if(complete&&!endingDismissed){dialog.hidden=true;dialog.removeAttribute('data-help-receipt');dialog.removeAttribute('data-fixed-stop')}
  if(resolving){phase='result';selected=null;optionsReady=false}
  $('research-ending').hidden=!complete||endingDismissed;
  replay.hidden=!complete;replay.disabled=replayBusy;
@@ -165,9 +187,9 @@ function render(){
  $('research-fixed-help').hidden=complete;$('research-fixed-stop').hidden=complete;
  $('research-ending-message').textContent=outcome.message||(complete?'주행이 끝났어요. 다른 상황을 선택할 수 있어요.':'');
  $('research-ending-summary').textContent=outcome.summary||'';
- $('research-ending').querySelector('h2').textContent=latestData?.nurec?.scenario?.completion_reason==='horn_audio_finished'?'주행 종료':'주변 상황을 확인했어요';
+ $('research-ending').querySelector('h2').textContent=latestData?.nurec?.scenario?.completion_reason==='horn_audio_finished'?'주행 종료':'요청을 확인했어요';
  const stages={applying:'요청한 대응을 진행하고 있어요',observing:'주변의 반응을 확인하고 있어요',stopping:'서서히 정차하고 있어요',complete:'주변 확인 완료'};
- $('research-title').textContent=event.title;
+ $('research-title').textContent=event.headline||event.title;
  $('research-description').textContent=event.situation||event.description;
  $('research-vehicle-action').textContent=event.vehicle_action||event.description;
  $('research-live-detail').textContent=event.live_detail||'';
@@ -177,7 +199,9 @@ function render(){
  if(unread&&event.active)$('research-badge').textContent=event.title+' · 눌러서 확인';
  $('research-unread').hidden=!unread;
  launch.classList.toggle('has-update',unread&&Boolean(event.active)&&dialog.hidden);
- const showOptions=Boolean(event.active)&&phase==='options';
+ if(countdown&&(event.pending||(countdown.option.fixed?complete||root.dataset.fault==='true':!event.active||phase!=='countdown')))stopCountdown();
+ renderFixedCountdown();
+ const showOptions=Boolean(event.active)&&(phase==='options'||phase==='countdown');
  $('research-options-open').hidden=!event.staged_options||phase!=='explanation'||!event.active||Boolean(event.pending);
  $('research-options-open').disabled=busy;
  $('research-direct-done').hidden=!event.direct_pending;
@@ -203,18 +227,27 @@ function render(){
   }
  }
  $('research-maintain').hidden=!showOptions;
+ const held=event.study?.phase==='queued'&&!countdown?'study_'+event.study.action:'';
+ for(const b of $('research-options').children){const counting=Boolean(countdown&&!countdown.option.fixed)&&b.dataset.action===countdown.option.action;
+  // The ring animation starts when data-counting appears; a negative delay lines it up with the timer start.
+  if(counting&&!b.hasAttribute('data-counting'))b.style.setProperty('--ring-delay',-Math.max(0,performance.now()-countdown.started)/1000+'s');
+  b.toggleAttribute('data-counting',counting);b.toggleAttribute('data-held',b.dataset.action===held);b.dataset.left=countdown&&b.dataset.action===countdown.option.action?countdown.left:''}
+ document.body.classList.toggle('option-held',Boolean(held)&&(event.options||[]).some(o=>o.action===held));
+ $('choice-countdown').hidden=!countdown||countdown.option.fixed;document.body.classList.toggle('counting',Boolean(countdown&&!countdown.option.fixed));if(countdown&&!countdown.option.fixed)$('cc-num').textContent=countdown.left;
  const study=event.study||{};
  const progress=$('research-maneuver-progress'),maneuver=['merge','pass'].includes(study.action)&&['queued','applying','observing'].includes(study.phase);
  progress.hidden=!maneuver;
  if(maneuver){
-  let title='추월 시도 중',detail='왼쪽 차량이 지나가고 있어요. 안전한 틈이 생기면 이동해요.';
-  if(study.phase==='queued')detail='요청을 안내하고 있어요. 곧 왼쪽 차로의 틈을 확인해요.';
-  else if(study.phase==='observing'){title=outcome.status==='achieved'?'차로 이동 완료':'추월 결과 확인 중';detail=outcome.summary||event.feedback||''}
-  else if(study.lane_started){title='왼쪽 차로 이동 중';detail='확보한 공간을 따라 왼쪽 차로로 이동하고 있어요.'}
+  // S1 merge is a lane change into 1차로, S2 pass is the overtake. They share this card, not its copy.
+  const merge=study.action==='merge';
+  let title=merge?'차선 변경 시도 중':'추월 시도 중',detail=merge?'1차로에 안전한 틈이 생기면 이동해요.':'왼쪽 차량이 지나가고 있어요. 안전한 틈이 생기면 이동해요.';
+  if(study.phase==='queued')detail=merge?'요청을 안내하고 있어요. 곧 1차로의 틈을 확인해요.':'요청을 안내하고 있어요. 곧 왼쪽 차로의 틈을 확인해요.';
+  else if(study.phase==='observing'){title=outcome.status==='achieved'?'차로 이동 완료':merge?'차선 변경 결과 확인 중':'추월 결과 확인 중';detail=outcome.summary||event.feedback||''}
+  else if(study.lane_started){title=merge?'1차로로 이동 중':'왼쪽 차로 이동 중';detail=merge?'확보한 공간을 따라 1차로로 이동하고 있어요.':'확보한 공간을 따라 왼쪽 차로로 이동하고 있어요.'}
   for(const [id,text] of [['maneuver-title',title],['maneuver-detail',detail]]){const value=window.HongikLocale?.t?.(text)||text;if($(id).textContent!==value)$(id).textContent=value}
   progress.dataset.phase=study.phase;progress.dataset.moving=String(Boolean(study.lane_started));
  }
- const requested=(event.options||[]).find(o=>o.action==='study_'+study.action);$('research-request-name').textContent=requested?.label||(study.action==='support'?'도움 요청':study.action==='safe_stop'?'정차 요청':'');const queued=study.phase==='queued';$('research-countdown').hidden=!queued;$('research-countdown-number').textContent=Math.max(1,Math.ceil(study.countdown_s||0));$('research-repeat').hidden=!study.repeatable;
+ const requested=(event.options||[]).find(o=>o.action==='study_'+study.action);$('research-countdown').dataset.fixedKind=requested?'':study.action==='support'?'help':study.action==='safe_stop'?'stop':'';$('research-request-name').textContent=requested?.label||(study.action==='support'?'도움 요청':study.action==='safe_stop'?'정차 요청':'');$('research-request-detail').textContent=requested?.detail||'';const queued=study.phase==='queued';$('research-countdown').hidden=!queued;$('research-countdown-number').textContent=Math.max(1,Math.ceil(study.countdown_s||0));$('research-repeat').hidden=!study.repeatable;
  const inspecting=study.action==='inspect'&&['applying','observing'].includes(study.phase)&&!dialog.hidden;
  $('research-inspect-view').hidden=!inspecting;if(inspecting){drawSurroundings();if(!viewAcknowledged){viewAcknowledged=true;post('study_view_opened').catch(()=>{viewAcknowledged=false})}}
  $('research-result-frame').hidden=inspecting||!['observing','complete'].includes(study.phase)||dialog.hidden;
@@ -227,16 +260,16 @@ async function prepareOptions(){
  catch(error){if(isCurrent(token))showError(error)}
  finally{if(isCurrent(token)){opening=false;busy=false;render()}}
 }
-async function open(){
+async function open(automatic=false){
  if(!session||!event)return;
- const token=++generation;lastFocus=document.activeElement;phase=event.staged_options?'explanation':'options';selected=null;explanationFinished=false;
+ const token=++generation;lastFocus=document.activeElement;phase=event.staged_options&&!automatic?'explanation':'options';selected=null;explanationFinished=false;
  dialogReady=false;optionsReady=false;opening=true;busy=true;localFeedback='';feedbackBaseline=event.feedback||'';
  dialog.hidden=false;unread=false;launch.setAttribute('aria-expanded','true');render();$('research-close').focus();
- if(!event.pending)readExplanation();
- if(event.staged_options)scheduleChoices();
+ if(!automatic&&!event.pending)readExplanation();
+ if(!automatic&&event.staged_options)scheduleChoices();
  try{
-  const exposed=Boolean(event.active)&&!event.pending&&!event.staged_options;
-  await post('study_open',{options_visible:exposed});
+  const exposed=Boolean(event.active)&&!event.pending&&(!event.staged_options||automatic);
+  await post('study_open',{options_visible:exposed,auto:automatic});
   if(isCurrent(token)){dialogReady=true;optionsReady=exposed}
  }catch(error){if(isCurrent(token))showError(error)}
  finally{if(isCurrent(token)){opening=false;busy=false;render();if(explanationFinished)revealOptions();else prepareOptions()}}
@@ -246,29 +279,99 @@ async function revealOptions(){
  if(!dialogReady||busy){explanationFinished=true;return}
  stopSpeech();phase='options';render();await prepareOptions();
 }
-function hidePanel(){if(dialog.hidden)return;clearTimeout(explanationTimer);stopSpeech();generation++;dialog.hidden=true;phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;launch.setAttribute('aria-expanded','false');render()}
+function hidePanel(){clearTimeout(helpReturnTimer);if(dialog.hidden)return;clearFixedCountdown();clearTimeout(explanationTimer);stopSpeech();generation++;dialog.hidden=true;dialog.removeAttribute('data-help-receipt');dialog.removeAttribute('data-fixed-stop');phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;launch.setAttribute('aria-expanded','false');render()}
 window.HongikPanel={hide:hidePanel,isOpen:()=>!dialog.hidden};
 function close(){
- clearTimeout(explanationTimer);
+ clearTimeout(explanationTimer);clearTimeout(helpReturnTimer);
  if(dialog.hidden)return;
+ if(dialog.hasAttribute('data-help-receipt')){hidePanel();$('footer-help')?.focus();return}
  stopSpeech();
  if(event?.study?.cancellable)record('study_cancel_pending',{reason:'explicit close'});
+ if(countdown){record('study_cancel',{choice:countdown.option.action,reason:'countdown_closed',remaining_s:countdown.left});clearTimeout(countdown.timer);countdown=null}
  record('study_close',{choice:selected?.action||'',phase});generation++;
- dialog.hidden=true;phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;
+ dialog.hidden=true;dialog.removeAttribute('data-help-receipt');dialog.removeAttribute('data-fixed-stop');phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;
  launch.setAttribute('aria-expanded','false');lastFocus?.focus();render();
 }
 async function choose(option){
+ if(countdown?.option.fixed)return;
+ if(countdown){if(countdown.option.action===option?.action){await undoCountdown();return}clearTimeout(countdown.timer);countdown=null;phase='options'}
  if(!option||busy||!optionsReady||!event?.active||event.pending||option.disabled)return;
  stopSpeech();
  const token=generation;busy=true;render();
  try{
+  if(undoing)await undoing;
   await post('study_choice',{choice:option.action});if(!isCurrent(token))return;
   selected=option;
   phase='confirm';$('research-confirm-copy').textContent=option.label+' 요청을 실행할까요? '+option.detail;
  // The execution acknowledgement names the action when the request is queued.
  }catch(error){if(isCurrent(token))showError(error)}
- finally{if(isCurrent(token)){busy=false;render();if(phase==='confirm')execute()}}
+ finally{if(isCurrent(token)){busy=false;if(phase==='confirm'&&option.action!=='study_maintain'){startCountdown(option,token);return}render();if(phase==='confirm')execute()}}
 }
+const COUNTDOWN_S=3;
+function renderFixedCountdown(){
+ const pending=countdown?.option.fixed?countdown:null;
+ const wasOpen=!fixedPrompt.hidden;
+ const restoreFocus=wasOpen&&fixedPrompt.contains(document.activeElement);
+ fixedPrompt.hidden=!pending;
+ const ring=fixedPrompt.querySelector('.fixed-request-ring');
+ if(!pending){
+  ring.removeAttribute('data-counting');
+  if(restoreFocus)$('footer-'+fixedPrompt.dataset.kind)?.focus();
+  return;
+ }
+ fixedPrompt.dataset.kind=pending.option.kind;
+ $('fixed-action-title').textContent=pending.option.title;
+ $('fixed-action-detail').textContent=pending.option.detail;
+ if(!ring.hasAttribute('data-counting'))ring.style.setProperty('--ring-delay',-Math.max(0,performance.now()-pending.started)/1000+'s');
+ ring.setAttribute('data-counting','');
+ ring.dataset.left=pending.left;
+ fixedPrompt.querySelector('[role=status]').setAttribute('aria-label',pending.left+'초 뒤에 실행해요');
+ if(!wasOpen)$('fixed-action-cancel').focus();
+}
+function stopCountdown(){
+ if(!countdown)return;
+ clearTimeout(countdown.timer);countdown=null;
+ if(phase==='countdown')phase='options';
+}
+function clearFixedCountdown(){
+ if(!countdown?.option.fixed)return;
+ stopCountdown();renderFixedCountdown();
+}
+function startCountdown(option,token){
+ if(!option.fixed)phase='countdown';
+ const timer={option,left:COUNTDOWN_S,timer:0,started:performance.now()};
+ countdown=timer;
+ if(!option.fixed){const bar=$('choice-countdown').querySelector('.cc-bar');bar.style.animation='none';void bar.offsetWidth;bar.style.animation=''}
+ const tick=()=>{
+  if(countdown!==timer||token!==generation||(!option.fixed&&dialog.hidden))return;
+  timer.left--;
+  if(timer.left>0){render();timer.timer=setTimeout(tick,timer.started+(COUNTDOWN_S-timer.left+1)*1000-performance.now());return}
+  countdown=null;
+  if(option.fixed){renderFixedCountdown();fixedRequest(option.action,option.label);return}
+  phase='confirm';render();execute();
+ };
+ timer.timer=setTimeout(tick,1000);render();
+}
+// Undo a countdown immediately and log with the same event as a choice card.
+let undoing=null;
+async function undoCountdown(){
+ if(!countdown||busy)return;
+ const {left,option}=countdown,token=generation;
+ stopCountdown();
+ if(!option.fixed){phase='options';selected=null}
+ render();
+ undoing=post('study_cancel',{choice:option.action,reason:'countdown_undo',remaining_s:left}).catch(error=>{if(isCurrent(token))showError(error)}).finally(()=>{undoing=null});
+ await undoing;
+}
+function beginFixedCountdown(action){
+ if(countdown){
+  if(countdown.option.action===action)undoCountdown();
+  return;
+ }
+ if(!linkLive||busy||!event||event.pending||scenarioComplete()||root.dataset.fault==='true')return;
+ startCountdown({...FIXED_REQUESTS[action],action},generation);
+}
+$('fixed-action-cancel').onclick=undoCountdown;
 async function cancel(){
  if(busy)return;const token=generation;busy=true;render();
  try{await post('study_cancel',{choice:selected?.action});if(isCurrent(token)){phase='options';selected=null}}
@@ -278,51 +381,68 @@ async function cancel(){
 async function execute(){
  if(!selected||busy||event?.pending||(!event?.active&&!selected.fixed)||(event.options||[]).find(o=>o.action===selected.action)?.disabled)return;
  const token=generation,action=selected.action,requestedLabel=selected.label,expected=session.session_id;
- busy=true;render();
+ const help=action==='study_fixed_help';
+ const valid=()=>session?.session_id===expected&&(help?token===generation:isCurrent(token));
+ busy=true;if(!help)render();
  try{
-  const queued=await post(action,{choice:action});let result=null;
+  const queued=await post(help?'study_fixed_help_record':action,{choice:action});let result=null;
   for(let i=0;i<40;i++){
-   if(!isCurrent(token)||session?.session_id!==expected)return;
+   if(!valid())return;
    result=await(await fetch(`/api/reply?session=${encodeURIComponent(queued.session_id)}&id=${encodeURIComponent(queued.command_id)}`,{cache:'no-store'})).json();
    if(result.accepted===false)throw Error(result.message||'요청이 실행되지 않았습니다.');
    if(result.accepted===true)break;
    await new Promise(resolve=>setTimeout(resolve,100));
   }
-  if(!isCurrent(token))return;
+  if(!valid())return;
   if(result?.accepted!==true)throw Error('차량 응답을 확인하지 못했습니다. 현재 상태를 확인해 주세요.');
-  phase='result';selected=null;optionsReady=false;localFeedback=requestedLabel+' · '+(result.message||'요청을 받았어요.');feedbackBaseline=event.feedback||'';
- }catch(error){if(isCurrent(token)){phase='options';selected=null;showError(error)}}
- finally{if(isCurrent(token)){busy=false;render()}}
+  phase='result';selected=null;optionsReady=false;
+  if(help){dialog.setAttribute('data-help-receipt','');dialog.hidden=false;scheduleHelpReturn()}
+  localFeedback=help?'':requestedLabel+' · '+(result.message||'요청을 받았어요.');
+  feedbackBaseline=event.feedback||'';
+ }catch(error){if(valid()){if(action==='study_fixed_stop'){fixedStopSent=null;dialog.removeAttribute('data-fixed-stop')}phase='options';selected=null;if(help)dialog.hidden=false;showError(error)}}
+ finally{if(valid()){busy=false;render()}}
 }
-const supportNotice=document.createElement('dialog');
-supportNotice.className='support-notice';supportNotice.innerHTML='<h2>고객센터</h2><p>현재 고객센터에 연결할 수 없어요.</p><button type="button">확인</button>';
-document.body.append(supportNotice);
-supportNotice.querySelector('button').onclick=()=>supportNotice.close();
-$('research-fixed-help').onclick=()=>{if(!supportNotice.open)supportNotice.showModal();record('study_fixed_help')};$('research-fixed-stop').onclick=()=>{
- if(!stopNotice.open){stopMessage.textContent='차량이 주변을 확인한 뒤 감속해 정차해요.';stopConfirm.hidden=false;stopNotice.showModal()}
-};
-const stopNotice=document.createElement('dialog');stopNotice.className='support-notice';
-stopNotice.innerHTML='<h2>정차 요청</h2><p role="status"></p><button type="button">계속 주행</button> <button type="button">정차 요청 보내기</button>';
-document.body.append(stopNotice);
-const stopMessage=stopNotice.querySelector('p'),[stopDismiss,stopConfirm]=stopNotice.querySelectorAll('button');
-stopDismiss.onclick=()=>stopNotice.close();
-stopConfirm.onclick=async()=>{
- const sid=session?.session_id;stopConfirm.disabled=true;
- try{
-  const queued=await post('study_fixed_stop',{choice:'study_fixed_stop'});
-  for(let i=0;i<40&&session?.session_id===sid;i++){
-   const url='/api/reply?session='+encodeURIComponent(queued.session_id)+'&id='+encodeURIComponent(queued.command_id);
-   const reply=await(await fetch(url,{cache:'no-store'})).json();
-   if(session?.session_id!==sid)return;
-   if(reply.accepted===false)throw Error(reply.message);
-   if(reply.accepted){stopNotice.close();return}
-   await new Promise(resolve=>setTimeout(resolve,100));
-  }
-  throw Error('차량 응답을 확인하지 못했습니다. 현재 상태를 확인해 주세요.');
- }catch(error){if(session?.session_id===sid)stopMessage.textContent=error.message}
- finally{stopConfirm.disabled=false}
-};
-$('research-maintain').onclick=()=>choose((event?.options||[]).find(o=>o.action==='study_maintain'));
+// The help call resolves nothing in the study, so the receipt only stays up for a moment
+// and then the passenger is put back on the situation (or the home view when none is active).
+const HELP_RECEIPT_MS=6000;
+let helpReturnTimer=null;
+function scheduleHelpReturn(){
+ clearTimeout(helpReturnTimer);
+ helpReturnTimer=setTimeout(()=>{
+  if(dialog.hidden||!dialog.hasAttribute('data-help-receipt'))return;
+  const active=Boolean(event?.active)&&!event.pending;
+  record('study_help_receipt_return',{auto:true,to:active?'situation':'home'});
+  if(!active){hidePanel();return}
+  dialog.removeAttribute('data-help-receipt');
+  // Use the normal panel handshake so reopened options are actionable on the lab server.
+  open(true);
+ },HELP_RECEIPT_MS);
+}
+function fixedRequest(action,label){
+ if(busy||!event||event.pending)return;
+ selected={action,label,fixed:true};phase='confirm';dialogReady=true;optionsReady=false;
+ if(action==='study_fixed_stop'){
+  fixedStopSent={session:session?.session_id,at:performance.now(),queued:false};
+  dialog.setAttribute('data-fixed-stop','');
+  dialog.removeAttribute('data-help-receipt');dialog.hidden=false;endingDismissed=true;render();
+ }
+ execute();
+}
+// A stop sent after the footer ring skips the server's queued countdown in the panel.
+let fixedStopSent=null;
+function foldFixedStop(next,sessionId){
+ const sent=fixedStopSent;if(!sent)return;
+ const st=next?.study;
+ if(sent.session!==sessionId||(!sent.queued&&performance.now()-sent.at>5000)){fixedStopSent=null;return}
+ if(st?.action!=='safe_stop'||st.phase!=='queued'){if(sent.queued||(st?.phase&&!['idle','queued'].includes(st.phase)))fixedStopSent=null;return}
+ sent.queued=true;
+ next.study={...st,phase:'applying',countdown_s:null};
+ if(!next.outcome?.phase||next.outcome.phase==='idle')next.outcome={...(next.outcome||{}),action:'safe_stop',phase:'applying'};
+}
+$('research-fixed-help').onclick=()=>beginFixedCountdown('study_fixed_help');$('research-fixed-stop').onclick=()=>beginFixedCountdown('study_fixed_stop');
+// During the 3 s countdown "그냥 둘게요" is the undo: the pending choice is cancelled (logged like the old undo button), then keep-as-is runs as usual.
+$('research-maintain').onclick=async()=>{if(countdown){await undoCountdown();return}if(busy)return;choose((event?.options||[]).find(o=>o.action==='study_maintain'))};
+$('cc-undo').onclick=undoCountdown;
 $('research-pending-cancel').onclick=async()=>{try{await post('study_cancel_pending');close();}catch(error){showError(error)}};
 $('research-repeat').onclick=async()=>{try{await post('study_repeat');viewAcknowledged=false;}catch(error){showError(error)}};
 $('research-ending-close').onclick=()=>{endingDismissed=true;dialog.hidden=true;render()};
@@ -345,7 +465,7 @@ replay.onclick=async()=>{
  }catch(error){$('research-ending-message').textContent=error.message;replayBusy=false;replay.disabled=false}
 };
 $('research-ending-home').onclick=returnToSelection;returnHome.onclick=returnToSelection;
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!dialog.hidden){e.preventDefault();close()}});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(countdown?.option.fixed){e.preventDefault();undoCountdown()}else if(!dialog.hidden){e.preventDefault();close()}});
 function notify(){
  if(event?.active&&seen!==current.id&&document.visibilityState==='visible'){
   seen=current.id;unread=dialog.hidden;
@@ -367,8 +487,10 @@ window.CockpitUpdate=data=>{
  syncOutput();
  if(window.hongikVoiceMuted){stopSpeech();window.HongikFeedback?.stop()}
  const next=data.session?.navigation?.research_event;
+ foldFixedStop(next,data.session?.session_id);
  const live=Boolean(next&&data.connected&&['ready','running'].includes(data.session?.stage));
  linkLive=live;
+ if(!live)clearFixedCountdown();
  if(!live&&session&&data.connected===false){
   root.hidden=false;launch.disabled=true;$('research-badge').textContent='차량 연결을 확인하고 있어요.';
   for(const button of [...$('research-options').children,$('research-execute'),$('research-fixed-help'),$('research-fixed-stop')])button.disabled=true;
@@ -377,12 +499,13 @@ window.CockpitUpdate=data=>{
  const fault=Boolean(data.nurec?.drive_guard);root.dataset.fault=String(fault);
  $('research-fixed-help').disabled=fault;$('research-fixed-stop').disabled=fault;
  root.hidden=!live;document.body.classList.toggle('research-driving',live);
- if(!live){hideNotice();stopSpeech();generation++;dialog.hidden=true;seen=null;session=null;current=null;event=null;busy=false;opening=false;dialogReady=false;optionsReady=false;return}
+ if(!live){clearTimeout(helpReturnTimer);hideNotice();stopSpeech();generation++;dialog.hidden=true;dialog.removeAttribute('data-help-receipt');dialog.removeAttribute('data-fixed-stop');seen=null;session=null;current=null;event=null;busy=false;opening=false;dialogReady=false;optionsReady=false;return}
  if(session?.session_id!==data.session.session_id){
-  if(supportNotice.open)supportNotice.close();if(stopNotice.open)stopNotice.close();hideNotice();endingDismissed=false;viewAcknowledged=false;
+  clearTimeout(helpReturnTimer);clearFixedCountdown();
+  hideNotice();endingDismissed=false;viewAcknowledged=false;
   clearTimeout(explanationTimer);stopSpeech();
   generation++;seen=null;unread=false;phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;
-  dialog.hidden=true;localFeedback='';feedbackBaseline='';signature=null;launch.setAttribute('aria-expanded','false');
+  dialog.hidden=true;dialog.removeAttribute('data-help-receipt');dialog.removeAttribute('data-fixed-stop');localFeedback='';feedbackBaseline='';signature=null;launch.setAttribute('aria-expanded','false');
  }
  session=data.session;current=session.navigation;event=next;latestData=data;launch.disabled=false;
  document.body.classList.add('midterm-study');launch.hidden=event.condition==='A';
@@ -439,7 +562,7 @@ function state(data){
  if(waiting)return ['waiting','출발 대기'];
  const phase=ev?.outcome?.phase,study=ev?.study?.phase;
  if(s.completed||phase==='complete'||phase==='stopping')return ['stopped',phase==='stopping'?'정차하는 중':'정차 중'];
- if(!off&&['merge','pass'].includes(ev?.study?.action)&&['queued','applying'].includes(study))return ['request',ev.study.lane_started?'왼쪽 차로 이동 중':'추월 시도 중 · 안전한 틈 확인 중'];
+ if(!off&&['merge','pass'].includes(ev?.study?.action)&&['queued','applying'].includes(study))return ['request',ev.study.action==='merge'?(ev.study.lane_started?'1차로로 이동 중':'차선 변경 시도 중, 안전한 틈 확인 중'):ev.study.lane_started?'왼쪽 차로 이동 중':'추월 시도 중 · 안전한 틈 확인 중'];
  if((Number(n.speed_kph)||0)<.5)return ['stopped','정차 중'];
  if(!off&&(['applying','observing'].includes(phase)||['queued','applying','observing'].includes(study))){const name=window.HongikRequestName?.(ev?.study?.action)||'요청',o=ev?.outcome||{},left=Math.max(0,Math.ceil((o.observe_s||20)-(o.observed_s??o.observed??0)));return ['request',study==='queued'?name+' 실행 준비 중':study==='observing'||phase==='observing'?name+' 실행, 주변 반응 확인 중 '+left+'초':name+' 실행 중']}
  if(!off&&ev?.active)return ['situation','상황 확인 중'+(ev.title&&!body.classList.contains('docked')?': '+ev.title:'')];
@@ -543,7 +666,7 @@ function panel(){
  // 06-1: ring around the countdown; 05-3: preview of what will happen
  const cd=$('research-countdown');
  if(cd&&!$('countdown-ring')){const num=$('research-countdown-number');const wrap=document.createElement('div');wrap.id='countdown-ring';wrap.innerHTML='<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="track"/><circle cx="60" cy="60" r="52" class="bar"/></svg>';num.before(wrap);wrap.append(num)}
- if(phaseNow==='queued'){const c=Number(st.countdown_s)||0;if(lastPhase!=='queued'||c>ringTotal)ringTotal=Math.max(c,1);const bar=document.querySelector('#countdown-ring .bar');if(bar){const L=2*Math.PI*52;bar.style.strokeDasharray=L;bar.style.strokeDashoffset=L*(1-Math.min(1,c/ringTotal))}}
+ if(phaseNow==='queued'){const c=Number(st.countdown_s)||0;if(lastPhase!=='queued'||c>ringTotal)ringTotal=Math.max(c,1);const bar=document.querySelector('#countdown-ring .bar');if(bar){const L=2*Math.PI*52;bar.style.strokeDasharray=L;bar.style.strokeDashoffset=L*(1-Math.min(1,c/ringTotal))}const fill=document.querySelector('#countdown-bar b');if(fill)fill.style.width=Math.min(100,c/ringTotal*100)+'%'}
  const pv=addOnce('request-preview','<figure id="request-preview"><svg viewBox="0 0 320 120" aria-hidden="true"></svg><figcaption></figcaption></figure>',n=>$('research-countdown')?.append(n));
  const key=String(st.action||'').replace(/^study_/,'');if(pv.dataset.key!==key){pv.dataset.key=key;drawPreview(pv,key,profile)}
  // 07-2: name what "once more" repeats
@@ -582,8 +705,9 @@ function ending(e,out){
  const next=addOnce('ending-survey','<button id="ending-survey" type="button" class="research-primary">주행 후 설문 작성</button>',n=>$('ending-exit').after(n));
  next.onclick=()=>$('survey-reopen')?.click();
  const reopen=$('survey-reopen');next.hidden=!reopen||reopen.hidden;if(reopen)next.textContent=reopen.textContent;
- $('end-situation').textContent=e.title||'';
- const asked=requested||String(out.action||e.study?.action||'').replace(/^study_/,'');$('end-request').textContent=NAMES[asked]||'요청하지 않음';
+ $('end-situation').textContent=e.headline||e.title||'';
+ const named=addOnce('end-request-name','<p id="end-request-name"></p>',n=>card.querySelector('h2')?.after(n));
+ const asked=requested||String(out.action||e.study?.action||'').replace(/^study_/,'');$('end-request').textContent=NAMES[asked]||'요청하지 않음';named.textContent=(e.options||[]).find(o=>o.action==='study_'+asked)?.label||NAMES[asked]||'';named.hidden=!named.textContent;
  $('end-result').textContent=out.summary||out.message||'주행을 마쳤어요';
 }
 function install(){const prev=window.CockpitUpdate;window.CockpitUpdate=d=>{prev?.(d);if(!d?.connected)return;if(data?.session?.session_id!==d.session?.session_id){requested='';lastPhase=''}data=d;try{panel()}catch(err){console.warn('screen proposals',err)}}}
@@ -600,18 +724,31 @@ if(!document.querySelector('.visualization')||!document.querySelector('.map-pane
 let data=null;
 const hhmm=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
 const header=document.querySelector('header');
-const now=document.createElement('strong');now.id='hdr-now';const eta=document.createElement('strong');eta.id='hdr-eta';header?.append(now,eta);
+const now=document.createElement('strong');now.id='hdr-now';const eta=document.createElement('strong');eta.id='hdr-eta';const postTitle=document.createElement('strong');postTitle.id='hdr-post';postTitle.textContent='주행 후 설문';header?.append(now,eta,postTitle);
+// When the trial has fully ended (scenario.completed, after the 20 s observation and the stop) the whole screen
+// dims and one 설문하기 button opens this trial's survey. The operator's Enter does the same.
+const surveyGate=document.createElement('div');surveyGate.id='survey-gate';surveyGate.hidden=true;surveyGate.innerHTML='<button type="button" id="survey-gate-go">설문하기</button>';document.body.append(surveyGate);
+$('survey-gate-go').onclick=()=>{surveyGate.hidden=true;$('survey-reopen')?.click()};
+document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing||e.repeat)return;if(e.target.closest?.('input,textarea,select,dialog'))return;if(surveyGate.hidden)return;e.preventDefault();$('survey-gate-go').click()});
 const card=document.createElement('section');card.id='situation-card';card.hidden=true;card.setAttribute('aria-live','polite');
 card.innerHTML='<div class="sc-top"><small id="sc-title"></small><button type="button" id="sc-open">가능한 액션 보기</button></div><p id="sc-body" class="ko-subtitle"></p>';
 document.querySelector('.visualization')?.append(card);card.addEventListener('animationend',()=>window.KoType?.refresh?.());
 const pane=document.createElement('section');pane.id='option-pane';
-pane.innerHTML='<h2 id="pane-title">차량 주행 옵션 선택하기</h2><div class="pane-card"><p id="pane-copy" class="ko-subtitle"></p><button type="button" id="pane-open" class="research-primary" hidden>주행 옵션 보기</button></div>';
+pane.innerHTML='<h2 id="pane-title">차량 주행 옵션 선택하기</h2><div class="pane-card"><p id="pane-copy" class="ko-subtitle"></p><button type="button" id="pane-open" class="research-primary" hidden>주행 옵션 보기</button><div id="infotainment" role="group" aria-label="인포테인먼트" hidden></div></div>';
+// Infotainment slot in the option pane. Items come from this list; only items with live:true do anything
+// (music in the study), the rest stay visible but inert. Empty for now, so the pane shows its copy line.
+const INFOTAINMENT=[];
+function renderInfotainment(){const box=pane.querySelector('#infotainment');box.replaceChildren(...INFOTAINMENT.map(item=>{const b=document.createElement('button');b.type='button';b.className='info-item';b.dataset.item=item.id;b.dataset.live=String(Boolean(item.live));b.setAttribute('aria-disabled',String(!item.live));b.innerHTML=(item.icon?`<img src="${item.icon}" alt="" aria-hidden="true">`:'')+'<span></span>';b.querySelector('span').textContent=item.label;b.onclick=()=>{if(item.live)item.run?.()};return b}));box.hidden=!INFOTAINMENT.length;pane.dataset.infotainment=String(Boolean(INFOTAINMENT.length))}
 document.querySelector('.map-panel')?.append(pane);
 const foot=document.querySelector('footer');
 const help=document.createElement('button');help.id='footer-help';help.type='button';help.textContent='고객센터 연결';
-const music=document.createElement('button');music.id='footer-music';music.type='button';music.setAttribute('aria-label','음악');music.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h11M3 11h11M3 16h7M18 4v12.5a2.5 2.5 0 1 1-2-2.45V4h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span id="footer-track"></span>';
-const stop=document.createElement('button');stop.id='footer-stop';stop.type='button';stop.textContent='정차 요청';
-foot?.prepend(help);foot?.append(music,stop);
+// Final tab icons are inlined so the lab server, which serves only js, css and woff2 from /vendor, needs no new route.
+const FINAL_ICON={'footer-music':'data:image/svg+xml,%3Csvg preserveAspectRatio=%22none%22 overflow=%22visible%22 width=%2231.48%22 height=%2231.48%22 viewBox=%220 0 31.48 31.48%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg id=%22svg%22%3E%3Cpath id=%22Vector%22 d=%22M3.935 7.87H18.3633M3.935 14.4283H18.3633M3.935 20.9867H13.1167M23.61 5.24667V21.6425C23.6099 22.3192 23.4004 22.9792 23.0103 23.5322C22.6202 24.0851 22.0686 24.5038 21.4312 24.7309C20.7938 24.9579 20.1017 24.9822 19.4499 24.8005C18.7981 24.6187 18.2185 24.2397 17.7906 23.7155C17.3627 23.1913 17.1074 22.5476 17.0598 21.8726C17.0122 21.1976 17.1745 20.5244 17.5246 19.9453C17.8747 19.3662 18.3954 18.9096 19.0152 18.6382C19.635 18.3667 20.3237 18.2936 20.9867 18.4289V5.24667H27.545%22 stroke-width=%221.6%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke=%22%231D1D1F%22/%3E%3C/g%3E%3C/svg%3E','footer-play':'data:image/svg+xml,%3Csvg preserveAspectRatio=%22none%22 overflow=%22visible%22 width=%2253%22 height=%2253%22 viewBox=%220 0 53 53%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg id=%22svg%22%3E%3Cpath id=%22Vector%22 d=%22M15 16.1865V33.1865L30 24.6865L15 16.1865Z%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke=%22%23B9B9B9%22/%3E%3C/g%3E%3C/svg%3E','np-prev':'data:image/svg+xml,%3Csvg preserveAspectRatio=%22none%22 overflow=%22visible%22 width=%2250.5217%22 height=%2250.5217%22 viewBox=%220 0 50.5217 50.5217%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg id=%22svg%22%3E%3Cpath id=%22Vector%22 d=%22M12.6307 10.5265V39.9975%22 stroke-width=%224.63116%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke=%22%231C1C1E%22/%3E%3Cpath id=%22Vector_2%22 d=%22M39.9962 11.5781V38.944L18.9455 25.2611L39.9962 11.5781Z%22 fill=%22%231C1C1E%22 stroke-width=%223.78913%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke=%22%231C1C1E%22/%3E%3C/g%3E%3C/svg%3E','np-next':'data:image/svg+xml,%3Csvg preserveAspectRatio=%22none%22 overflow=%22visible%22 width=%2250.5217%22 height=%2250.5217%22 viewBox=%220 0 50.5217 50.5217%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg id=%22svg%22%3E%3Cpath id=%22Vector%22 d=%22M37.8918 10.5265V39.9975%22 stroke-width=%224.63116%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke=%22%231C1C1E%22/%3E%3Cpath id=%22Vector_2%22 d=%22M10.5255 11.5781V38.944L31.5762 25.2611L10.5255 11.5781Z%22 fill=%22%231C1C1E%22 stroke-width=%223.78913%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke=%22%231C1C1E%22/%3E%3C/g%3E%3C/svg%3E','np-play':'data:image/svg+xml,%3Csvg preserveAspectRatio=%22none%22 overflow=%22visible%22 width=%2253%22 height=%2253%22 viewBox=%220 0 53 53%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg id=%22svg%22%3E%3Cpath id=%22Vector%22 d=%22M17 11V40L43 25.5L17 11Z%22 fill=%22%231C1C1E%22 stroke-width=%224.87063%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke=%22%231C1C1E%22/%3E%3C/g%3E%3C/svg%3E','np-vol-low':'data:image/svg+xml,%3Csvg preserveAspectRatio=%22none%22 overflow=%22visible%22 width=%2230%22 height=%2230%22 viewBox=%220 0 30 30%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg id=%22svg%22%3E%3Cpath id=%22Vector%22 d=%22M5.00027 9.71706H11.3381L19.7886 2.32288V27.6743L11.3381 20.2802H5.00027V9.71706Z%22 fill=%22%238E8E93%22 stroke-width=%224.11592%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke=%22%238E8E93%22/%3E%3C/g%3E%3C/svg%3E','np-vol-high':'data:image/svg+xml,%3Csvg preserveAspectRatio=%22none%22 overflow=%22visible%22 width=%2237%22 height=%2237%22 viewBox=%220 0 37 37%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%3Cg id=%22svg%22%3E%3Cpath id=%22Vector%22 d=%22M1.90128 9.99134H8.24983L16.7146 2.67966V27.7483L8.24983 20.4366H1.90128V9.99134Z%22 fill=%22%238E8E93%22 stroke-width=%223.11866%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke=%22%238E8E93%22/%3E%3Cpath id=%22Vector_2%22 d=%22M24.6909 8.99861C25.5816 9.77629 26.2949 10.7327 26.7834 11.8043C27.272 12.8759 27.5247 14.0382 27.5247 15.214C27.5247 16.3897 27.272 17.552 26.7834 18.6236C26.2949 19.6952 25.5816 20.6517 24.6909 21.4293M29.9222 3.81914C31.5068 5.2737 32.771 7.03657 33.6355 8.99734C34.5 10.9581 34.9463 13.0745 34.9463 15.214C34.9463 17.3534 34.5 19.4698 33.6355 21.4306C32.771 23.3914 31.5068 25.1542 29.9222 26.6088%22 stroke-width=%223.11866%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22 stroke=%22%238E8E93%22/%3E%3C/g%3E%3C/svg%3E'};
+const music=document.createElement('button');music.id='footer-music';music.type='button';music.setAttribute('aria-label','음악');music.innerHTML='<img src="'+FINAL_ICON['footer-music']+'" alt="" aria-hidden="true">';
+const nowBar=document.createElement('div');nowBar.id='footer-now';nowBar.innerHTML='<button type="button" id="footer-album" aria-label="재생"><img src="'+FINAL_ICON['footer-play']+'" alt="" aria-hidden="true"></button><span id="footer-track">재생 중인 음악이 없습니다</span>';
+const stop=document.createElement('button');stop.id='footer-stop';stop.type='button';stop.textContent='길가에 정차';
+foot?.prepend(help);foot?.append(music,nowBar,stop);renderInfotainment();
+$('footer-album').onclick=()=>$('play')?.click();
 const open=()=>{const l=$('research-launch');if(l&&$('research-dialog')?.hidden)l.click()};
 $('sc-open').onclick=open;$('pane-open').onclick=open;
 help.onclick=()=>$('research-fixed-help')?.click();
@@ -619,11 +756,12 @@ stop.onclick=()=>$('research-fixed-stop')?.click();
 // Now Playing widget above the footer music button (Apple home screen widget style)
 const svg=d=>`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const IC={prev:svg('<path d="M6 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/>'),next:svg('<path d="M18 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/>'),play:svg('<path d="M7 4.5v15l13-7.5z" fill="currentColor"/>'),pause:svg('<rect x="6" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2" fill="currentColor"/>'),note:svg('<path d="M9 18V6l10-2v12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="16.5" cy="16" r="2.5" fill="currentColor"/>'),low:svg('<path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" fill="currentColor"/>'),high:svg('<path d="M4 9.5h3l4-3.5v12l-4-3.5H4z" fill="currentColor"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),close:svg('<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')};
+for(const k of ['prev','next','play','low','high'])IC[k]=`<img src="${FINAL_ICON[{prev:'np-prev',next:'np-next',play:'np-play',low:'np-vol-low',high:'np-vol-high'}[k]]}" alt="" aria-hidden="true">`;
 const np=document.createElement('section');np.id='now-playing';np.hidden=true;np.setAttribute('aria-label','음악');
 np.innerHTML=`<div class="np-wash" aria-hidden="true"></div>
-<div class="np-now"><span class="np-art" id="np-art">${IC.note}</span><div class="np-meta"><strong id="np-title">재생 중 아님</strong><span id="np-artist"></span></div></div>
-<div class="np-scrub"><input type="range" id="np-seek" min="0" max="100" step="0.1" value="0" aria-label="재생 위치"><div class="np-time"><span id="np-elapsed">0:00</span><span id="np-duration">-0:00</span></div></div>
-<div class="np-controls"><button type="button" id="np-prev" aria-label="이전 곡">${IC.prev}</button><button type="button" id="np-play" class="np-play" aria-label="재생">${IC.play}</button><button type="button" id="np-next" aria-label="다음 곡">${IC.next}</button></div>
+<div class="np-now"><span class="np-art" id="np-art">${IC.note}</span><div class="np-meta"><strong id="np-title">재생 중 아님</strong><span id="np-album"></span><span id="np-artist"></span></div></div>
+<div class="np-scrub"><input type="range" id="np-seek" min="0" max="100" step="0.1" value="0" aria-label="재생 위치"></div>
+<div class="np-controls"><span class="np-t" id="np-elapsed">0:00</span><div class="np-buttons"><button type="button" id="np-prev" aria-label="이전 곡">${IC.prev}</button><button type="button" id="np-play" class="np-play" aria-label="재생">${IC.play}</button><button type="button" id="np-next" aria-label="다음 곡">${IC.next}</button></div><span class="np-t" id="np-duration">-0:00</span></div>
 <div class="np-volume">${IC.low}<input type="range" id="np-volume" min="0" max="100" value="45" aria-label="음량">${IC.high}</div>`;
 document.body.append(np);
 // Gear selector as an Apple-style segmented control (P R N D, active gear in a raised pill)
@@ -633,12 +771,12 @@ const glass=document.createElement('div');glass.className='scene-glass';glass.se
 const au=document.getElementById('audio');const mmss=t=>Number.isFinite(t)?`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`:'0:00';
 const fill=el=>el.style.setProperty('--fill',el.value+'%');
 function npSync(){const title=$('track-title')?.textContent||'음악을 선택하세요';const picked=title!=='음악을 선택하세요';const playing=!!au&&!au.paused;
- $('np-title').textContent=picked?title:'재생 중 아님';$('np-artist').textContent=picked?($('track-artist')?.textContent||''):'';const bg=$('current-art')?.style.background;
+ $('np-title').textContent=picked?title:'재생 중 아님';$('np-artist').textContent=picked?($('track-artist')?.textContent||''):'';$('np-album').textContent=picked?(navigator.mediaSession?.metadata?.album||''):'';const bg=$('current-art')?.style.background;
  np.style.setProperty('--np-tint',picked&&bg?bg:'linear-gradient(#e9e9ee,#e9e9ee)');np.classList.toggle('picked',picked);np.classList.toggle('playing',playing);
  $('np-play').innerHTML=playing?IC.pause:IC.play;$('np-play').setAttribute('aria-label',playing?'일시정지':'재생');
  if(au){$('np-elapsed').textContent=mmss(au.currentTime);$('np-duration').textContent='-'+mmss(Math.max(0,(au.duration||0)-(au.currentTime||0)));$('np-seek').value=au.duration?au.currentTime/au.duration*100:0;fill($('np-seek'))}
 }
-function placeNp(){const r=music.getBoundingClientRect();np.style.left=Math.max(12,Math.min(r.left,innerWidth-np.offsetWidth-12))+'px'}
+function placeNp(){const r=music.getBoundingClientRect(),k=r.height/66.46;np.style.left=Math.max(12,Math.min(r.left-28*k,innerWidth-np.offsetWidth-12))+'px'}
 function toggleNp(show=np.hidden){np.hidden=!show;music.classList.toggle('active',show);if(show){npSync();placeNp()}}
 music.onclick=e=>{e.stopPropagation();toggleNp()};
 $('np-prev').onclick=()=>$('previous')?.click();$('np-next').onclick=()=>$('next')?.click();$('np-play').onclick=()=>$('play')?.click();
@@ -649,15 +787,15 @@ if(au)for(const ev of ['play','pause','timeupdate','loadedmetadata','emptied'])a
 document.addEventListener('pointerdown',e=>{if(!np.hidden&&!np.contains(e.target)&&!music.contains(e.target))toggleNp(false)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!np.hidden)toggleNp(false)});
 addEventListener('resize',()=>{if(!np.hidden)placeNp()});
-$('research-close')?.addEventListener('click',e=>{if(body.classList.contains('direct-mode')){e.stopImmediatePropagation();body.classList.remove('direct-mode')}},true);
 function setSub(el,text){if(el&&el.dataset.raw!==text){el.dataset.raw=text;el.textContent=text;requestAnimationFrame(()=>window.KoType?.refresh?.())}}
 function tick(){now.textContent='현재 시각 '+hhmm(new Date())}tick();setInterval(tick,15000);
 function update(d){
  if(!body.classList.contains('passenger-mode'))return;
  const ev=d.session?.navigation?.research_event,off=body.classList.contains('experiment-off')||ev?.condition==='A';
+ body.dataset.profile=d.nurec?.profile||'';
  const complete=d.nurec?.scenario?.completed,m=d.route?.remaining_m,v=Number(d.nurec?.speed_kph)||0;
  const min=m>0?Math.max(1,Math.round(m/((v>=5?v:30)/3.6)/60)):null;
- eta.textContent=complete?'도착':min?'도착 예정 시각 '+hhmm(new Date(Date.now()+min*60000)):'';
+ eta.textContent=complete?(d.route?.arrived===true?'도착':'주행 종료'):min?'도착 예정 시각 '+hhmm(new Date(Date.now()+min*60000)):'';
  const active=Boolean(ev?.active)&&!off&&!complete,dialogOpen=!$('research-dialog')?.hidden;
  card.hidden=!active;
  if(active){$('sc-title').textContent=ev.title||'';setSub($('sc-body'),ev.situation||ev.description||'');$('sc-open').hidden=dialogOpen}
@@ -669,17 +807,47 @@ function update(d){
  setSub($('pane-copy'),paneText);
  $('pane-open').hidden=!(active||running)||dialogOpen;
  pane.dataset.covered=String(dialogOpen||waiting||ending||survey);
+ if(survey)body.classList.add('post-drive');else if(!ending)body.classList.remove('post-drive');
+ {const s=window.HongikSurvey?.state?.(),gate=$('survey-gate');if(gate)gate.hidden=!(complete===true&&s?.ready&&!s.open)}
  const lane=$('lane');if(lane&&lane.innerHTML.includes('왼쪽부터'))lane.innerHTML=lane.innerHTML.replace(' · 왼쪽부터','');
- const back=$('research-close');if(back&&back.dataset.back!=='1'){back.dataset.back='1';back.textContent='‹ 뒤로 가기';back.setAttribute('aria-label','뒤로 가기')}
+ // After a choice runs (applying, 20 s observation, stopping) the pane shows the final 2008:6506 layout.
+ // The lab server first holds a passenger option in 'queued' while the acknowledgement voice plays
+ // (outcome phase already reads 'applying'), so that wait uses the same layout. A queued fixed button
+ // (도움 요청, 정차 요청) is not one of the cards and keeps its own countdown view.
+ const act=String(ev?.study?.action||'').replace(/^study_/,'');
+ const fromCard=act&&act!=='maintain'&&(ev?.options||[]).some(x=>x.action==='study_'+act);
+ const dlg=$('research-dialog'),helpReceipt=dlg.hasAttribute('data-help-receipt');
+ const fixedStop=act==='safe_stop'&&dlg.hasAttribute('data-fixed-stop');
+ const progress=dialogOpen&&(helpReceipt||(!off||fixedStop)&&(['applying','observing','stopping'].includes(st)||st==='queued'&&fromCard));
+ let pv=$('research-progress');
+ if(!pv&&dlg){dlg.insertAdjacentHTML('beforeend','<section id="research-progress" hidden aria-live="polite"><h2 id="prog-title">요청을 확인했어요</h2><p id="prog-request"></p><dl id="prog-summary"><dt id="prog-situation-label">상황</dt><dd id="prog-situation"></dd><dt>결과</dt><dd id="prog-result"></dd></dl></section>');pv=$('research-progress')}
+ if(pv){pv.hidden=!progress;body.classList.toggle('progress-view',progress);
+  if(helpReceipt)pv.dataset.ko='off';else delete pv.dataset.ko;
+  if(progress){const o=ev?.outcome||{};
+   $('prog-title').textContent=helpReceipt?'고객센터에 연결 요청을 보냈어요':'요청을 확인했어요';
+   $('prog-request').textContent=helpReceipt?'실험 중에는 실제로 연결되지 않아요':fixedStop?'길가에 정차':(ev?.options||[]).find(x=>x.action==='study_'+act)?.label||window.HongikRequestName?.(act)||'';
+   const situation=helpReceipt?(ev?.active?ev.headline||ev.title||'':''):fixedStop&&off?'':ev?.headline||ev?.title||'';
+   $('prog-situation-label').hidden=$('prog-situation').hidden=(helpReceipt||fixedStop)&&!situation;
+   $('prog-situation').textContent=situation;
+   // The server's progress line stays in the driving request view until there is a result.
+   const running=String(ev?.study?.progress||o.message||ev?.feedback||'').replace(/\s*실행 전까지 취소할 수 있어요\.?\s*$/,'');
+   $('prog-result').textContent=helpReceipt?'요청을 전송했어요':o.summary||running||'요청한 대응을 진행하고 있어요'}}
+ const back=$('research-close'),backText=progress?'‹ 메인 홈':'‹ 뒤로 가기';if(back&&back.textContent!==backText){back.textContent=backText;back.setAttribute('aria-label',backText.slice(2))}
  const req=$('experiment-request'),opts=$('research-options');
- if(opts&&req&&!req.hidden&&!opts.querySelector('#direct-card')){const c=document.createElement('button');c.type='button';c.id='direct-card';c.className='research-option';c.dataset.unavailable='false';c.innerHTML='<strong>직접 명령하기</strong><small>말이나 글로 요청해요</small>';c.onclick=()=>body.classList.add('direct-mode');opts.append(c)}
  if(!dialogOpen||opts?.hidden&&!body.classList.contains('typing'))body.classList.remove('direct-mode');
- {const tt=$('track-title')?.textContent||'';$('footer-track').textContent=tt&&tt!=='음악을 선택하세요'?tt:''}
+ {const tt=$('track-title')?.textContent||'',picked=Boolean(tt)&&tt!=='음악을 선택하세요',ar=$('track-artist')?.textContent||'';$('footer-track').textContent=picked?tt+(ar?' - '+ar:''):'재생 중인 음악이 없습니다';nowBar.classList.toggle('picked',picked);$('footer-album').style.setProperty('--album',picked&&$('current-art')?.style.background||'#d9d9d9')}
+ const endClose=$('research-ending-close');if(endClose&&endClose.dataset.home!=='1'){endClose.dataset.home='1';endClose.textContent='‹ 메인 홈';endClose.setAttribute('aria-label','메인 홈')}
  const fh=$('research-fixed-help'),fs=$('research-fixed-stop');
  help.disabled=!fh||fh.disabled||fh.hidden;stop.disabled=!fs||fs.disabled||fs.hidden;
- const typing=!document.querySelector('#experiment-request form')?.hidden||!$('experiment-confirm')?.hidden;
+ const typing=Boolean(document.querySelector('#experiment-request form:not([hidden]),#experiment-confirm:not([hidden])'));
  body.classList.toggle('typing',Boolean(typing));
 }
-function install(){body.classList.add('docked');const prev=window.CockpitUpdate;window.CockpitUpdate=d=>{prev?.(d);if(!d?.connected)return;data=d;try{update(d)}catch(e){console.warn('docked layout',e)}};setTimeout(()=>dispatchEvent(new Event('resize')),100)}
+function install(){body.classList.add('docked');const prev=window.CockpitUpdate;window.CockpitUpdate=d=>{prev?.(d);if(!d?.connected)return;data=d;try{update(d)}catch(e){console.warn('docked layout',e)};requestAnimationFrame(hmiReady)};setTimeout(()=>dispatchEvent(new Event('resize')),100)}
+// Apply the passenger or operator class and the docked layout as soon as this script runs. The install
+// functions above wait for window load, and until then the old course_ui cockpit used to paint first.
+// midterm_panel.css keeps the page hidden until the first connected state is drawn (or 2 s at most),
+// so a reload does not flash the empty 연결 대기 frame either.
+const hmiReady=()=>document.documentElement.classList.add('hmi-ready');
+{const op=sessionStorage.getItem('hongik-operator')==='1';body.classList.toggle('operator-mode',op);body.classList.toggle('passenger-mode',!op);body.classList.add('docked');setTimeout(hmiReady,2000)}
 if(document.readyState==='complete')install();else window.addEventListener('load',install);
 })();
