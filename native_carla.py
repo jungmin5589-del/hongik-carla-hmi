@@ -1075,6 +1075,7 @@ def handler(bridge):
                 elif path.startswith('/api/stt'):
                     from stt_proxy import proxy_get
                     self.send(proxy_get(path))
+                elif path=='/connection-pairing.js':self.send((ROOT/'connection_pairing.js').read_bytes(),'application/javascript; charset=utf-8')
                 elif path=='/experiment-setup.js':self.send((ROOT/'experiment_setup.js').read_bytes(),'application/javascript; charset=utf-8')
                 elif path=='/api/experiment/status':
                     sc=bridge.scenario

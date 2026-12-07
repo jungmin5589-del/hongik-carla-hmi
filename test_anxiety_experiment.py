@@ -40,7 +40,7 @@ class AnxietyExperimentTests(unittest.TestCase):
 
     @patch.dict("os.environ", {"HONGIK_LAB_BALANCED_CAMERAS":"1"})
     def test_balanced_launch_preserves_display_and_guards_active_session(self):
-        self.assertEqual(settings()["render"], [960,540])
+        self.assertEqual(settings()["render"], [1280,720])
         self.assertEqual(settings()["display"], [5760,1080])
         state = dict(runtime_revision=REVISION, lab_rig=True, motion={"enabled":True}, mode="auto")
         with self.assertRaises(RuntimeError):
