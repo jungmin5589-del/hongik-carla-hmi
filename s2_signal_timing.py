@@ -1,0 +1,53 @@
+"""Temporary route-specific green windows; never force states or freeze lights."""
+import math
+
+ROUTE_GREEN_SECONDS = 60.
+
+
+class RouteGreenWindow:
+    def __init__(self, stops, log):
+        self.lights = {stop['light'].id: stop['light'] for stop in stops}
+        self.log = log
+        self.original = {}
+
+    def _record(self, event, **data):
+        try:
+            self.log(event, **data)
+        except Exception:
+            # A closed session log must not prevent restoring the next light.
+            print(event, data, flush=True)
+
+    def apply(self):
+        if self.original:
+            raise RuntimeError('Signal timing already applied or awaiting restoration')
+        # Read every duration before the first mutation.
+        values = {ident: float(light.get_green_time()) for ident, light in self.lights.items()}
+        if any(not math.isfinite(v) or v <= 0 for v in values.values()):
+            raise ValueError('Invalid original green duration')
+        try:
+            for ident, light in self.lights.items():
+                old = values[ident]
+                new = max(old, ROUTE_GREEN_SECONDS)
+                if new == old:
+                    continue
+                # Register before RPC: a failed reply may still have changed the server.
+                self.original[ident] = old
+                light.set_green_time(new)
+                self._record('s2_signal_green_window', light_id=ident,
+                         original_green_s=old, requested_green_s=new)
+        except Exception:
+            self.restore()
+            raise
+
+    def restore(self):
+        failed = []
+        for ident, original in list(self.original.items()):
+            try:
+                self.lights[ident].set_green_time(original)
+            except Exception as exc:
+                failed.append(ident)
+                self._record('s2_signal_restore_failed', light_id=ident, error=str(exc))
+            else:
+                del self.original[ident]
+                self._record('s2_signal_green_restored', light_id=ident, green_s=original)
+        return failed

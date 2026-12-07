@@ -45,6 +45,7 @@ from congestion_arrival import arrival_plan,traffic_readiness
 from traffic_entry import entry_slot_clear
 from ego_traffic_signals import EgoTrafficSignals, cap_command
 from s2_lead_flow import configure_signal_behavior, LeadRegroup
+from s2_signal_timing import RouteGreenWindow
 from traffic_intro import NOVICE_ONSET_GAP
 from s1_natural_traffic import configure as configure_s1_traffic, varied_speed, update_merges, reset_return, configure_releases
 from drowsy_driver import clear_lateral_target
@@ -388,6 +389,9 @@ class NativeBridge:
     def clear_actors(self):
         # Preserve the existing neutral ramp before destroying the followed ego.
         if self.motion:self.motion.detach()
+        timing=getattr(self,'signal_timing',None)
+        timing_failed=timing.restore() if timing else []
+        if not timing_failed:self.signal_timing=None
         self.camera_generation+=1
         if self.rig:self.rig.close();self.rig=None;self.camera=None
         if self.cargo:self.cargo.destroy();self.cargo=None
@@ -414,6 +418,8 @@ class NativeBridge:
                 if actor.attributes.get('role_name','').startswith('hongik_native_'):actor.destroy()
         if self.scenario:self.scenario.events.close()
         self.scenario=None
+        if timing_failed:
+            raise RuntimeError('Signal timing restoration failed; stop before another scenario: '+str(timing_failed))
 
     def spawn(self, blueprint, s, offset, role, speed=30, color=None):
         bp=self.world.get_blueprint_library().find(blueprint)
@@ -551,6 +557,8 @@ class NativeBridge:
                 self.ego_signals=EgoTrafficSignals(self.route,self.world.get_actors().filter('traffic.traffic_light*'),self.scenario.log)
             self.lead_signals=None;self.lead_regroup=None
             if profile=='night':
+                self.signal_timing=RouteGreenWindow(self.ego_signals.stops,self.scenario.log)
+                self.signal_timing.apply()
                 lead_log=lambda event,**data:self.scenario.log(event.replace('ego_','lead_',1),**data)
                 self.lead_signals=self.ego_signals.independent_copy(lead_log)
                 self.lead_regroup=LeadRegroup(self.route,self.scenario.log)
