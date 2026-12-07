@@ -7,8 +7,9 @@ import wave
 
 
 def pass_requested(mode, scenario, study):
-    return bool(mode == 'auto' and scenario and not scenario.completed and study
-                and study.action == 'pass' and study.indicator_requested())
+    setting = getattr(getattr(study, 'protocol', None), 'setting', {})
+    return bool(setting.get('voice_output', 'pc') == 'pc' and mode == 'auto' and scenario and not scenario.completed and study
+                and study.action in ('pass', 'merge') and study.indicator_requested())
 
 
 def click_wav(frequency):

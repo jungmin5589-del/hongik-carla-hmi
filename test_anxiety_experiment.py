@@ -15,7 +15,11 @@ class AnxietyExperimentTests(unittest.TestCase):
         self.assertTrue(pass_requested("auto", sc, study))
         self.assertFalse(pass_requested("paused", sc, study))
         study.action = "merge"
+        self.assertTrue(pass_requested("auto", sc, study))
+        study.protocol = SimpleNamespace(setting={"voice_output":"tablet"})
         self.assertFalse(pass_requested("auto", sc, study))
+        study.protocol.setting["voice_output"] = "pc"
+        self.assertTrue(pass_requested("auto", sc, study))
         study.action = "pass"
         sc.completed = True
         self.assertFalse(pass_requested("auto", sc, study))

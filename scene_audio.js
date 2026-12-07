@@ -31,7 +31,10 @@
  function shouldPlayIndicator(s){
   const request=s?.study;
   return !s?.completed&&request?.turn_signal_requested===true&&
-   request.action==='pass'&&['queued','applying'].includes(request.phase);
+   ['pass','merge'].includes(request.action)&&['queued','applying'].includes(request.phase);
+ }
+ function indicatorDeviceEnabled(data,tablet=false){
+  return data.experiment?.voice_output==='tablet'?tablet:!tablet&&!data.nurec?.rig_speaker;
  }
  class TurnSignal{
   constructor(ctx){this.ctx=ctx;this.active=new Set();this.count=0;this.timer=null;this.next=null;this.validUntil=0}
@@ -103,7 +106,7 @@
     if(!running)this.gate.offer(ex?.voice_cue,s.elapsed_s,false);
     this.lastKnock=ex?.knock_count||0;this.lastHorn=s.horn_count||0;this.stop();return;
    }
-   this.indicator?.update(!data.nurec.rig_speaker&&shouldPlayIndicator(s),s.elapsed_s);
+   this.indicator?.update(indicatorDeviceEnabled(data,Boolean(root.HONGIK_TABLET))&&shouldPlayIndicator(s),s.elapsed_s);
    const speaking=document.getElementById('research-sohee-audio')?.paused===false;if(speaking)this.lastEnd=performance.now();
    if(s.horn_count>this.lastHorn){if(this.anticipatedHorn!==s.horn_count)this.horn(s.horn_duration_s);this.anticipatedHorn=null}this.lastHorn=s.horn_count||0;
    this.gate.offer(ex?.voice_cue,s.elapsed_s,!c?.actor_retreat);
@@ -119,5 +122,5 @@
   }
   diagnostics(){let rms=0;if(this.meter&&this.outside&&!this.outside.paused){const a=new Float32Array(256);this.meter.getFloatTimeDomainData(a);rms=Math.sqrt(a.reduce((n,v)=>n+v*v,0)/a.length)}return {context:this.ctx?.state||'unarmed',owner:this.lease.isOwner(),voice:this.outside?.dataset.voiceKey||null,url:this.outside?.currentSrc||null,time:this.outside?.currentTime||0,paused:this.outside?.paused??true,rms,error:this.error,footsteps:this.steps?.status||'unarmed',footstepCount:this.steps?.count||0,indicatorClicks:this.indicator?.count||0}}
  }
- const api={AudioLease,Footsteps,TurnSignal,SceneAudio,shouldPlayIndicator};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HongikSceneSound=api;
+ const api={AudioLease,Footsteps,TurnSignal,SceneAudio,shouldPlayIndicator,indicatorDeviceEnabled};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.HongikSceneSound=api;
 })(globalThis);

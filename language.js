@@ -11,6 +11,11 @@
   if(pack.strings[input])return pack.strings[input];
   const trimmed=input.trim();if(pack.strings[trimmed])return input.replace(trimmed,pack.strings[trimmed]);
   let m;
+  if((m=input.match(/^약 (\d+)분$/)))return lang==='zh'?`约 ${m[1]} 分钟`:`About ${m[1]} min`;
+  if((m=input.match(/^남은 시간 약 (\d+)분$/)))return lang==='zh'?`剩余约 ${m[1]} 分钟`:`About ${m[1]} min remaining`;
+  if((m=input.match(/^(\d{2}:\d{2}) 도착$/)))return lang==='zh'?`预计 ${m[1]} 到达`:`Arrival at ${m[1]}`;
+  if((m=input.match(/^(.+) 실행, 주변 반응 확인 중 (\d+)초$/)))return lang==='zh'?`${t(m[1])}已执行，观察周围反应中，剩余 ${m[2]} 秒`:`${t(m[1])} executed; observing nearby traffic for ${m[2]} s`;
+
   if((m=input.match(/^실내 온도를 (\d+)도로 설정(할까요\?|했어요\.)$/))){
    const ask=m[2].endsWith('?');
    return lang==='zh'?(ask?`将车内温度设为 ${m[1]}° 吗？`:`车内温度已设为 ${m[1]}°。`):(ask?`Set the cabin to ${m[1]}°?`:`Cabin temperature set to ${m[1]}°.`);

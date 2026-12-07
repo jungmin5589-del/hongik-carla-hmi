@@ -38,7 +38,7 @@ from fallen_cargo import CargoScenario, CargoActor, OPTIONS as CARGO_OPTIONS, na
 from lab_settings import sun_altitude
 from research_store import ResearchStore
 from runtime_version import REVISION
-from traffic_intro import ONSET_SECONDS,INTRO_GAP,NOVICE_GAP,DROWSY_GAP,blend,following_gap,truck_formation,lead_targets,intro_seconds,intro_gap,cruise_speed
+from traffic_intro import AMBIENT_TRAFFIC,ONSET_SECONDS,INTRO_GAP,NOVICE_GAP,DROWSY_GAP,blend,following_gap,truck_formation,lead_targets,intro_seconds,intro_gap,cruise_speed
 from traffic_intro import fast_positions,passing_speed,limited_offset,large_vehicle_positions,large_vehicle_speed,convoy_speed,FAST_FRONT,FAST_REAR,FAST_HEADWAYS
 from passing_traffic import recycle_destination,PassingRelease,paced_speed
 from congestion_arrival import arrival_plan,traffic_readiness
@@ -499,8 +499,10 @@ class NativeBridge:
                 last=min((v for v in self.vehicles if v['role']=='fast'),key=lambda v:v['s'])
                 self.passing_release=PassingRelease(last['actor'].id,front=FAST_FRONT,rear=FAST_REAR,batch=0,headways=FAST_HEADWAYS,slot_clearance=17.)
                 # Ordinary traffic alone is visible during the first minute.
-                self.spawn('vehicle.audi.a2',self.ego_s+17.5,-self.route.width,'ambient',90.,color='148,153,160')
-                self.spawn('vehicle.tesla.model3',self.ego_s+102.,2*self.route.width,'ambient',90.,color='212,215,220')
+                for index,(relative,lane,speed) in enumerate(AMBIENT_TRAFFIC):
+                    model=('vehicle.audi.a2','vehicle.tesla.model3')[index%2]
+                    color=('148,153,160','212,215,220','62,70,81')[index%3]
+                    self.spawn(model,self.ego_s+relative,lane*self.route.width,'ambient',speed,color=color)
             elif profile=='night' and not (setting and setting['practice']):
                 for i,(relative,lane) in enumerate(((32.,-1),(-35.,-1),(120.,-1),(-135.,-1))):
                     item=self.spawn('vehicle.audi.a2' if i%2 else 'vehicle.tesla.model3',self.ego_s+relative,lane*self.route.width,'background',51.+i%3*4.,color=('158,163,171','62,70,81')[i%2])
@@ -781,7 +783,6 @@ class NativeBridge:
                     truck_members={lane:[(v['s'],current[v['actor'].id][0],v['extent'].x) for v in self.vehicles if v['actor'].id in positions and snapshot.frame>v.get('recycle_until_frame',-1)] for lane,positions in truck_positions.items()}
                     for j,item in enumerate(self.vehicles):
                         if item.get('staged_intro'):continue
-                        if item['role']=='ambient':item['speed']=90.
                         if item.get('passing_flow') or item['role']=='truck':
                             if snapshot.frame<=item.get('recycle_until_frame',-1):continue
                             if item.get('staged_fast') and item['actor'].id!=release_candidate:continue

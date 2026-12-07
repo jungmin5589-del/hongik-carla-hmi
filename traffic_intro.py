@@ -7,6 +7,15 @@ CONGESTION_INTRO_SECONDS=60.
 CONGESTION_INTRO_SPEED=90.
 CONGESTION_INTRO_GAP=65.
 
+# Fixed ordinary traffic, in route metres and lane-width multiples.
+# Starts clear of both dense fleets while their suspensions settle.
+# Different steady speeds produce gradual approaches and overtakes.
+AMBIENT_TRAFFIC=(
+ (17.5,-1,94.),(-18.75,-1,92.),
+ (103.,1,84.),(-70.,1,86.),
+ (112.,2,88.),(-65.,2,85.),
+)
+
 def intro_seconds(profile):
  return CONGESTION_INTRO_SECONDS if profile=='congestion' else ONSET_SECONDS
 

@@ -70,3 +70,17 @@ class IntroTests(unittest.TestCase):
    for left,right in zip(a,b):self.assertAlmostEqual(right-left,6.)
    for column in (a,b):self.assertTrue(all(y-x>=14.99 for x,y in zip(column,column[1:])))
 if __name__=='__main__':unittest.main()
+
+class AmbientTrafficTests(unittest.TestCase):
+ def test_starts_clear_of_staged_fleets_with_varied_relative_speeds(self):
+  from traffic_intro import AMBIENT_TRAFFIC,fast_positions,large_vehicle_positions
+  self.assertEqual(len(AMBIENT_TRAFFIC),6)
+  for relative,lane,speed in AMBIENT_TRAFFIC:
+   occupied=fast_positions() if lane==-1 else large_vehicle_positions(lane)
+   self.assertGreaterEqual(min(abs(relative-s) for s in occupied),9.)
+   self.assertGreaterEqual(abs(relative),17.)
+   self.assertNotEqual(speed,cruise_speed('congestion'))
+   self.assertLessEqual(abs(speed-cruise_speed('congestion')),6.)
+  for lane in (-1,1,2):
+   cars=[s for s,l,v in AMBIENT_TRAFFIC if l==lane]
+   self.assertTrue(any(s<0 for s in cars) and any(s>0 for s in cars))

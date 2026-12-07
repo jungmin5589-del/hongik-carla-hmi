@@ -1,5 +1,28 @@
 """Passenger-facing copy shared by the English and Simplified Chinese catalogs."""
-ROWS = '''상향등을 두 번 깜빡여 줘|Flash the high beams twice|闪两次远光灯
+ROWS = '''안전벨트를 맸어요|My seat belt is fastened|我已系好安全带
+출발할까요?|Ready to depart?|准备出发了吗？
+예상 시간|Estimated time|预计用时
+요청 확인|Review request|确认请求
+상황|Situation|情况
+결과|Result|结果
+아니요|No|否
+요청|Request|请求
+주행 옵션 보기|View driving options|查看行驶选项
+지금 속도|Current speed|当前速度
+앞차와 간격|Gap to vehicle ahead|与前车的距离
+상담 연결을 요청해요|Request assistance|请求协助
+내릴 때는 오른쪽 문을 이용해 주세요|Please exit through the right-hand door|下车时请使用右侧车门
+휴대폰과 소지품을 챙겼는지 확인해 주세요|Please check that you have your phone and belongings|请检查是否带齐手机和随身物品
+경적만 울리고 속도와 차로는 그대로|Sound the horn and maintain speed and lane|仅鸣笛，保持车速和车道
+오른쪽으로 빠져 천천히 멈춰요|Pull over to the right and stop gradually|向右靠边并缓慢停车
+차가 계속 대응하고 있어요. 바꾸고 싶을 때만 고르세요|The vehicle is responding. Choose an option if you want to change its response.|车辆正在应对。如需更改应对方式，请选择选项。
+차가 지금처럼 알아서 대응해요|Let the vehicle continue handling the situation|让车辆继续自行应对
+차는 그대로, 변화가 생기면 알려 줘요|Keep driving and let me know if things change|保持行驶，情况变化时通知我
+차는 그대로, 언제든 다시 고를 수 있음|Keep driving; you can choose again at any time|保持行驶，您可随时重新选择
+실제 주행 화면: 요청한 뒤 주변 차량의 반응|Live driving view: nearby vehicles after your request|实时行驶画面：请求后周围车辆的反应
+실험 기록 중, 참가자:|Recording participant|正在记录，参与者
+1: 전혀 그렇지 않음,|1: Not at all,|1：完全没有，
+상향등을 두 번 깜빡여 줘|Flash the high beams twice|闪两次远光灯
 상향등 두 번 점멸|Two high-beam flashes|远光灯闪两次
 앞차에 상향등을 두 번 점멸한 뒤 회차를 종료해요.|Flash the high beams twice at the vehicle ahead, then end this drive.|向前车闪两次远光灯，然后结束本轮。
 앞차에 상향등을 두 번 점멸하고 있어요.|Flashing the high beams twice at the vehicle ahead.|正在向前车闪两次远光灯。
