@@ -296,7 +296,7 @@ class NavigationAdapter:
                 self.choice = None
             elif action=='study_fixed_help_record':
                 sc.log('navigation_study_fixed_help',client_event=details)
-                message='요청을 기록했어요'
+                message='요청을 전송했어요'
             elif getattr(sc,'study',None) and action in ('study_fixed_help','study_fixed_stop','study_cancel_pending','study_view_opened','study_repeat','study_horn_finished'):
                 message=sc.study.handle(action,details)
                 sc.log('navigation_'+action,client_event=details)

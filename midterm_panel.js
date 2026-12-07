@@ -41,7 +41,7 @@ fixedPrompt.id='fixed-action-countdown';fixedPrompt.hidden=true;
 fixedPrompt.innerHTML='<section class="fixed-request-card" role="dialog" aria-labelledby="fixed-action-title" aria-describedby="fixed-action-detail"><small class="fixed-request-caption">곧 실행할 요청</small><h2 id="fixed-action-title"></h2><p id="fixed-action-detail"></p><div class="fixed-request-actions"><div class="fixed-request-timer" role="status" aria-live="polite"><span class="fixed-request-ring" aria-hidden="true"></span><span>초 뒤에 실행해요</span></div><button type="button" id="fixed-action-cancel">취소</button></div></section>';
 document.body.append(fixedPrompt);
 const FIXED_REQUESTS={
- study_fixed_help:{label:'도움 요청',title:'고객센터 연결',detail:'지원 요청을 기록하며, 실제 상담원 연결은 보장되지 않아요.',kind:'help',fixed:true},
+ study_fixed_help:{label:'도움 요청',title:'고객센터 연결',detail:'요청을 보내면 상담원 연결까지 시간이 조금 걸려요.',kind:'help',fixed:true},
  study_fixed_stop:{label:'정차 요청',title:'길가에 정차',detail:'정차할 공간을 확인한 뒤 서서히 멈춰요',kind:'stop',fixed:true}
 };
 
@@ -792,14 +792,14 @@ function update(d){
  if(pv){pv.hidden=!progress;body.classList.toggle('progress-view',progress);
   if(helpReceipt)pv.dataset.ko='off';else delete pv.dataset.ko;
   if(progress){const o=ev?.outcome||{};
-   $('prog-title').textContent=helpReceipt?'고객센터 연결 요청을 받았어요':'요청을 확인했어요';
-   $('prog-request').textContent=helpReceipt?'실험 중에는 상담원과 연결되지 않아요':(ev?.options||[]).find(x=>x.action==='study_'+act)?.label||window.HongikRequestName?.(act)||'';
+   $('prog-title').textContent=helpReceipt?'고객센터에 연결 요청을 보냈어요':'요청을 확인했어요';
+   $('prog-request').textContent=helpReceipt?'상담원 연결까지 시간이 조금 걸려요':(ev?.options||[]).find(x=>x.action==='study_'+act)?.label||window.HongikRequestName?.(act)||'';
    const situation=helpReceipt?(ev?.active?ev.headline||ev.title||'':''):ev?.headline||ev?.title||'';
    $('prog-situation-label').hidden=$('prog-situation').hidden=helpReceipt&&!situation;
    $('prog-situation').textContent=situation;
    // The server's progress line stays in the driving request view until there is a result.
    const running=String(ev?.study?.progress||o.message||ev?.feedback||'').replace(/\s*실행 전까지 취소할 수 있어요\.?\s*$/,'');
-   $('prog-result').textContent=helpReceipt?'요청을 기록했어요':o.summary||running||'요청한 대응을 진행하고 있어요'}}
+   $('prog-result').textContent=helpReceipt?'요청을 전송했어요':o.summary||running||'요청한 대응을 진행하고 있어요'}}
  const back=$('research-close'),backText=progress?'‹ 메인 홈':'‹ 뒤로 가기';if(back&&back.textContent!==backText){back.textContent=backText;back.setAttribute('aria-label',backText.slice(2))}
  const req=$('experiment-request'),opts=$('research-options');
  if(!dialogOpen||opts?.hidden&&!body.classList.contains('typing'))body.classList.remove('direct-mode');
