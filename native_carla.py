@@ -1094,7 +1094,7 @@ def native_navigation_html(midterm=False):
     if midterm:
         html=html.replace('src="/research-events.js','src="/midterm-panel.js')
         html=html.replace('</head>','<script defer src="/exterior-sound.js"></script><script defer src="/underbody-sound.js"></script><script defer src="/scene-audio.js"></script><script defer src="/midterm-audio.js"></script><link rel="stylesheet" href="/midterm-panel.css"></head>')
-        html=html.replace('</head>','<script defer src="/feedback-voice.js"></script><script defer src="/experiment-ui.js"></script><script defer src="/survey-ui.js"></script></head>')
+        html=html.replace('</head>','<script defer src="/feedback-voice.js"></script><script defer src="/touch-hangul.js"></script><script defer src="/touch-pinyin.js"></script><script defer src="/touch-keyboard.js"></script><script defer src="/experiment-ui.js"></script><script defer src="/survey-ui.js"></script></head>')
     else:html=html.replace('</head>','<script defer src="/exterior-sound.js"></script><script defer src="/underbody-sound.js"></script><script defer src="/scene-audio.js"></script><script defer src="/city-study.js"></script><link rel="stylesheet" href="/city-study.css"></head>')
     return html.encode('utf-8')
 
@@ -1127,6 +1127,8 @@ def handler(bridge):
                 if path=='/':self.send(native_home_html(),'text/html; charset=utf-8')
                 elif path=='/lab':self.send((ROOT/'lab_start.html').read_bytes(),'text/html; charset=utf-8')
                 elif path=='/experiment':self.send((ROOT/'experiment.html').read_bytes(),'text/html; charset=utf-8')
+                elif path in ('/touch-hangul.js','/touch-pinyin.js','/touch-keyboard.js'):
+                    self.send((ROOT/path[1:].replace('-','_')).read_bytes(),'application/javascript; charset=utf-8')
                 elif path=='/survey-ui.js':self.send((ROOT/'survey_ui.js').read_bytes(),'application/javascript; charset=utf-8')
                 elif path=='/api/survey':
                     from survey_store import current

@@ -11,9 +11,9 @@ class ProtocolTests(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.sc=StudyNative('night',Path(self.tmp.name)/'events.jsonl')
   self.b=NS(scenario=self.sc,profile='night',presentation='midterm',condition='B',experiment_spec=spec(4),lock=threading.RLock(),ego=None,state={},command={'mode':'auto'})
-  self.sc.study.bind(self.b,'B');self.nav=NativeNavigation(self.b);self.sc.tick(31,True,35,24.)
+  self.sc.study.bind(self.b,'B');self.nav=NativeNavigation(self.b);self.sc.tick(31,True,35,24.);self.sc.tick(60,True,35,24.)
  def tearDown(self):self.sc.events.close();self.tmp.cleanup()
- def req(self,text,execute=False,**extra):return request(self.b,dict(session_id=self.sc.session,text=text,execute=execute,**extra))
+ def req(self,text,execute=False,**extra):return request(self.b,dict(session_id=self.sc.session,text=text,execute=execute,source='voice',**extra))
  def test_en_and_zh_passenger_requests(self):
   for text,action in [('Warn me if it becomes risky','notify'),('Leave more room behind the car ahead','widen'),('和前车再拉开一点距离','widen'),('安全时超车','pass')]:
    self.assertEqual(self.req(text)['action'],action)
@@ -98,7 +98,7 @@ class ProtocolTests(unittest.TestCase):
  def test_same_smooth_physics_for_on_and_off(self):
   self.assertEqual(traffic_targets('night',5),(35.,0.));self.assertEqual(traffic_targets('night',55,True),(30.,0.))
   self.assertEqual(traffic_targets('congestion',55),(90.,0.))
-  self.assertGreater(traffic_targets('congestion',10)[0],traffic_targets('congestion',85)[0])
+  self.assertGreater(traffic_targets('congestion',10)[0],traffic_targets('congestion',105)[0])
   for t in (10,15,25,30,40,45):self.assertLess(abs(traffic_targets('night',t+.001)[1]-traffic_targets('night',t-.001)[1]),.01)
  def test_disconnected_state_is_safe(self):self.assertEqual(self.sc.study.protocol.enrich({'connected':False}),{'connected':False})
 

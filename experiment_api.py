@@ -1,4 +1,4 @@
-"""Same physical requests for text and transcribed speech; execution is explicit."""
+"""Explicit request confirmation; typed research responses retain their original text."""
 def request(b,body):
  from experiment_protocol import intent
  with b.lock:
@@ -6,8 +6,11 @@ def request(b,body):
   if not p or not p.setting['ai_enabled']:raise ValueError('AI 요청을 사용할 수 없는 회차예요.')
   if body.get('session_id')!=sc.session:raise ValueError('이전 주행의 요청이에요. 다시 확인해 주세요.')
   if b.state.get('drive_guard') or sc.completed:raise ValueError('주행을 다시 준비해 주세요.')
-  text=str(body.get('text','')).strip();source=body.get('source','text')
-  if not text or len(text)>1000 or source not in ('text','voice'):raise ValueError('요청 내용을 확인해 주세요.')
+  text=body.get('text','');source=body.get('source','text')
+  if not isinstance(text,str) or not text.strip() or len(text)>1000 or source not in ('text','voice'):raise ValueError('요청 내용을 확인해 주세요.')
+  if source=='text' and not p.setting['practice']:
+   from typed_request import handle
+   return handle(study,body,text)
   if p.setting['practice']:
    import re
    number=re.search(r'(?<!\d)(1[6-9]|2\d|30)(?!\d)',text)

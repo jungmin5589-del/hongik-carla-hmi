@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlencode, urlparse, unquote
 ROOT = Path(__file__).resolve().parent
 COOKIE = 'hongik_tablet'
 BACKEND = 'http://127.0.0.1:8774'
-STATIC = {'/cockpit.css','/cockpit.js','/driving-sound.css','/driving-sound.js','/ux-recording.js',
+STATIC = {'/touch-hangul.js','/touch-pinyin.js','/touch-keyboard.js','/cockpit.css','/cockpit.js','/driving-sound.css','/driving-sound.js','/ux-recording.js',
  '/exterior-sound.js','/hongik-assistant.css','/language.js','/midterm-audio.js',
  '/midterm-panel.css','/midterm-panel.js','/multimodal.css','/nurec-map-context.js',
  '/nurec-nav-boot.js','/nurec-nav.css','/nurec-nav.js','/recorded-cabin.js',

@@ -41,8 +41,8 @@ const {chromium}=req('playwright');
   await dialog.locator('#survey-forward').click();await ratings.waitFor();assert.equal(await ratings.locator('input').first().inputValue(),'1');
   assert.equal(await ratings.locator('input').last().inputValue(),'7');
   for(const lang of ['en','zh']){
-   const payload=JSON.parse(require('node:child_process').execFileSync('python',['-X','utf8','-c',
-    'import json,sys,english_locale,chinese_locale,survey_store; loc=english_locale if sys.argv[1]=="en" else chinese_locale; print(json.dumps([loc.catalog(),survey_store.schema(True)]))',lang],{cwd:__dirname,encoding:'utf8'}));
+   const payload=JSON.parse(require('node:child_process').execFileSync(process.env.HONGIK_TEST_PYTHON||'python',['-I','-B','-X','utf8','-c',
+    'import sys;sys.path.insert(0,sys.argv[2]);import json,english_locale,chinese_locale,survey_store; loc=english_locale if sys.argv[1]=="en" else chinese_locale; print(json.dumps([loc.catalog(),survey_store.schema(True)]))',lang,__dirname],{cwd:__dirname,encoding:'utf8'}));
    await page.route('https://survey.test/api/language/'+lang,r=>r.fulfill({json:payload[0]}));
    await page.route('https://survey.test/api/survey',r=>r.fulfill({json:{session_id:session,required:true,recording:false,schema:payload[1],record:{answers:{situation:'원문 보존'}}}}));
    await page.goto('https://survey.test/?lang='+lang);

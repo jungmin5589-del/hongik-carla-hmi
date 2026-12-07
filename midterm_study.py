@@ -310,7 +310,7 @@ class StudyRequests:
             self.stopped=self.stopped+dt if speed<.5 else 0.
             if self.stopped>=1.:
                 self.phase='complete';sc.completed=True;sc.completion_reason='request_stop' if getattr(self,'stop_in_lane',False) else 'action_outcome'
-                if self.action in ('practice_end','moderator_end'):sc.completion_reason=self.action
+                if self.action in ('practice_end','moderator_end','typed_request'):sc.completion_reason=self.action
                 sc.outcome.phase='complete';sc.outcome.summary=self.summary or self.feedback
                 if hasattr(sc,'phase'):sc.phase='complete'
                 self.service_end=self.action=='end_ride' and self.status=='achieved'
