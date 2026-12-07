@@ -1,11 +1,16 @@
 """Versioned post-drive questionnaire, joined to the private trial/event database."""
 import json
-VERSION='post-drive-v1'
+LEGACY='post-drive-v1'
+VERSION='post-drive-v2'
 CORE=[('situation','어떤 상황이라고 이해했나요?','text'),('emotion','주행 중 어떤 감정이 들었나요?','text'),('wanted_request','차량에 어떤 대응을 요청하고 싶었나요?','text'),('anxiety','얼마나 불안했나요?','seven'),('frustration','얼마나 답답했나요?','seven'),('control','상황을 조절할 수 있다고 느꼈나요?','seven'),('understanding','차량의 행동을 이해할 수 있었나요?','seven')]
 ON=[('notice','AI 알림을 알아챘나요?','notice'),('choice_reason','그 대응을 선택하거나 선택하지 않은 이유는 무엇인가요?','text'),('input_reason','그 입력 방법을 사용한 이유는 무엇인가요?','text'),('expected_result','예상한 결과와 실제 결과는 어떻게 달랐나요?','text'),('fit','요청과 차량의 대응이 잘 맞았나요?','five')]
 
-def schema(ai=True):
- return dict(version=VERSION,questions=[dict(id=k,label=l,kind=t,required=t!='text') for k,l,t in CORE+(ON if ai else [])])
+def schema(ai=True,version=VERSION):
+ items=CORE+(ON if ai else [])
+ if version==VERSION:
+  items=[(key,'AI 알림이 얼마나 눈에 띄었나요?' if key=='notice' else label,'text' if kind=='text' else 'seven') for key,label,kind in items]
+ elif version!=LEGACY:raise ValueError('Unknown questionnaire version')
+ return dict(version=version,questions=[dict(id=k,label=l,kind=t,required=t!='text') for k,l,t in items])
 
 def init(store):
  with store.db() as db:db.execute('''CREATE TABLE IF NOT EXISTS surveys(trial_id TEXT PRIMARY KEY,schema_version TEXT NOT NULL,answers TEXT NOT NULL,saved_utc TEXT NOT NULL,submitted_utc TEXT,FOREIGN KEY(trial_id) REFERENCES trials(id))''')
@@ -15,9 +20,9 @@ def read(store,trial):
   row=db.execute('SELECT * FROM surveys WHERE trial_id=?',(trial,)).fetchone()
  return dict(row,answers=json.loads(row['answers'])) if row else None
 
-def validate(answers,ai,submit):
+def validate(answers,ai,submit,version=VERSION):
  if not isinstance(answers,dict):raise ValueError('설문 응답 형식을 확인해 주세요.')
- questions={q['id']:q for q in schema(ai)['questions']}
+ questions={q['id']:q for q in schema(ai,version)['questions']}
  if set(answers)-set(questions):raise ValueError('현재 회차의 설문 항목만 제출해 주세요.')
  clean={}
  for key,value in answers.items():
@@ -38,13 +43,15 @@ def validate(answers,ai,submit):
 
 def save(store,trial,answers,ai,submit=False):
  from research_store import utc
- clean=validate(answers,ai,submit);now=utc()
+ now=utc()
  with store.lock,store.db() as db:
   t=db.execute('SELECT completed FROM trials WHERE id=?',(trial,)).fetchone()
   if not t or not t['completed']:raise ValueError('완료된 주행의 설문만 저장할 수 있어요.')
-  previous=db.execute('SELECT submitted_utc FROM surveys WHERE trial_id=?',(trial,)).fetchone()
+  previous=db.execute('SELECT submitted_utc,schema_version FROM surveys WHERE trial_id=?',(trial,)).fetchone()
   if previous and previous['submitted_utc']:return read(store,trial)
-  db.execute('INSERT INTO surveys VALUES(?,?,?,?,?) ON CONFLICT(trial_id) DO UPDATE SET answers=excluded.answers,saved_utc=excluded.saved_utc,submitted_utc=excluded.submitted_utc',(trial,VERSION,json.dumps(clean,ensure_ascii=False),now,now if submit else None))
+  version=previous['schema_version'] if previous else VERSION
+  clean=validate(answers,ai,submit,version)
+  db.execute('INSERT INTO surveys VALUES(?,?,?,?,?) ON CONFLICT(trial_id) DO UPDATE SET answers=excluded.answers,saved_utc=excluded.saved_utc,submitted_utc=excluded.submitted_utc',(trial,version,json.dumps(clean,ensure_ascii=False),now,now if submit else None))
  store.changed();return read(store,trial)
 
 def current(bridge,body=None):
@@ -54,16 +61,17 @@ def current(bridge,body=None):
  setting=getattr(bridge,'experiment_spec',None) or {};ai=setting.get('ai_enabled',bridge.condition!='A');practice=bool(setting.get('practice'))
  registered=bool(getattr(sc,'research_participant_id',None))
  record=read(bridge.research,sc.session) if registered else getattr(sc,'test_survey',None)
+ version=(record or {}).get('schema_version',VERSION)
  if body:
   if practice:raise ValueError('연습에는 설문이 없어요.')
-  clean=validate(body.get('answers'),ai,body.get('submit') is True)
+  clean=validate(body.get('answers'),ai,body.get('submit') is True,version)
   if registered:
    bridge.research.flush_events();record=save(bridge.research,sc.session,clean,ai,body.get('submit') is True)
   else:
    from research_store import utc
    if not record or not record.get('submitted_utc'):
-    record=dict(answers=clean,submitted_utc=utc() if body.get('submit') is True else None);sc.test_survey=record
- return dict(session_id=sc.session,required=not practice,recording=registered,schema=schema(ai),record=record,profile=bridge.profile,condition='AI_ON' if ai else 'AI_OFF')
+    record=dict(schema_version=version,answers=clean,submitted_utc=utc() if body.get('submit') is True else None);sc.test_survey=record
+ return dict(session_id=sc.session,required=not practice,recording=registered,schema=schema(ai,version),record=record,profile=bridge.profile,condition='AI_ON' if ai else 'AI_OFF')
 
 def pending(bridge):
  sc=bridge.scenario

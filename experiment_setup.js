@@ -35,7 +35,7 @@
     else if(!test&&participant?.name!==name){const r=await post('/api/participant',{name});participant=r.participant||r}
     const owner=test?'test':participant?.id;
     if(progress.owner!==owner)progress.reset(owner);
-    await post('/api/select',{experiment_index:i,option_order:Number($('order').value),open_navigation:true});
+    await post('/api/select',{experiment_index:i,option_order:Number($('order').value),open_navigation:true,language:$('passenger-language').value,voice_output:$('voice-output').value});
     progress.select(i);persist();marks();$('status').textContent=labels[i].replace('\n',', ')+' 준비 중';
    }catch(e){$('status').textContent=e.message}finally{selecting=false}
   };$('rounds').append(b);

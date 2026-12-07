@@ -8,6 +8,10 @@ def spec(index,order=0):
 def options(profile,order=0):
  from midterm_study import option
  rows=[option('notify','틈 생기면 알려 줘' if profile=='congestion' else '위험해지면 바로 알려 줘','상황 변화를 계속 확인해 알려드려요.'),option('widen','앞차랑 거리 좀 더 둬 줘' if profile=='congestion' else '거리 더 넓혀 줘','서서히 감속해 앞차와 간격을 확보해요.'),option('merge' if profile=='congestion' else 'pass','틈 나면 바로 1차로로 가 줘' if profile=='congestion' else '안전할 때 앞질러 가 줘','안전한 공간이 확보되면 이동해요.'),option('horn','경적 한 번 울려 줘','경적을 한 번 울린 뒤 회차를 종료해요.')]
+ if profile=='congestion':
+  notify,widen,merge,_=rows
+  beam=option('highbeam','상향등을 두 번 깜빡여 줘','앞차에 상향등을 두 번 점멸한 뒤 회차를 종료해요.')
+  return [merge,notify,beam,widen] if order else [notify,widen,beam,merge]
  return rows if not order else rows[2:]+rows[:2]
 def intent(text,profile):
  t=re.sub(r'\s+','',str(text)).lower()
@@ -16,13 +20,14 @@ def intent(text,profile):
  if any(w in t for w in ('출구','다른길','돌아가','경로','exit','reroute')):return None
  if any(w in t for w in ('하지마','하지말','지말','지마','말고','취소','좁혀','가까이','donot',"don't",'不要','closer','缩短')):return None
  if any(w in t for w in ('왜','무슨상황','어떤상황','설명','why','explain','为什么','说明')):return 'explain'
- if any(w in t for w in ('알려','알림','notify','letmeknow','tellme','通知','提醒')):return 'notify'
- if any(w in t for w in ('거리','간격','떨어','distance','gap','车距','距离')) and any(w in t for w in ('넓','더','벌','확보','떨어','increase','more','拉大','扩大')):return 'widen'
- if any(w in t for w in ('경적','클락','클랙','빵','horn','鸣笛','喇叭')):return 'horn'
+ if any(w in t for w in ('알려','알림','notify','letmeknow','tellme','warnme','通知','提醒')):return 'notify'
+ if any(w in t for w in ('거리','간격','떨어','distance','gap','room','space','车距','距离')) and any(w in t for w in ('넓','더','벌','확보','떨어','increase','more','拉大','拉开','扩大','加大')):return 'widen'
+ if any(w in t for w in ('상향등','하이빔','highbeam','flashyourlights','远光灯','闪大灯')):return 'highbeam' if profile=='congestion' else None
+ if profile!='congestion' and any(w in t for w in ('경적','클락','클랙','빵','horn','鸣笛','喇叭')):return 'horn'
  passing=any(w in t for w in ('추월','앞질','overtake','超车')) or ('pass' in t and 'passenger' not in t)
- lane=any(w in t for w in ('1차로','일차로','왼쪽','leftlane','左侧车道')) and any(w in t for w in ('가줘','가줘요','가 줘','진입','이동','가자','가도','go','move','change','驶入'))
+ lane=any(w in t for w in ('1차로','일차로','왼쪽','leftlane','左侧车道','左车道')) and any(w in t for w in ('가줘','가줘요','가 줘','진입','이동','가자','가도','go','move','change','驶入'))
  if passing or lane:return 'merge' if profile=='congestion' else 'pass'
- if any(w in t for w in ('그냥','유지','기다릴','maintain','keepgoing','保持','等待')):return 'maintain'
+ if any(w in t for w in ('그냥','유지','기다릴','maintain','keepgoing','keepdriving','保持','等待')):return 'maintain'
  return None
 class Protocol:
  def __init__(self,study,setting):

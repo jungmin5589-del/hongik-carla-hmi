@@ -36,10 +36,10 @@ class FrameBundle:
         with self.condition:self.closed=True;self.pending.clear();self.zip=None;self.condition.notify_all()
 
 class LabCapture:
-    def __init__(self,world,ego,cfg,receive_center):
+    def __init__(self,world,ego,cfg,receive_center,camera_rgb=None):
         import carla
         self.frames=FrameBundle();self.stop=threading.Event();self.cameras={};self.queues={v:queue.Queue(maxsize=1) for v in ('left','right')}
-        self.config=cfg
+        self.config=cfg;self.camera_rgb=camera_rgb
         try:
             for name,yaw in view_yaws(cfg).items():
                 bp=world.get_blueprint_library().find('sensor.camera.rgb')
@@ -69,8 +69,8 @@ class LabCapture:
         while not self.stop.is_set():
             try:img=self.queues[name].get(timeout=.3)
             except queue.Empty:continue
-            arr=np.frombuffer(img.raw_data,dtype=np.uint8).reshape(img.height,img.width,4)
-            out=io.BytesIO();Image.fromarray(arr[:,:,:3][:,:,::-1]).save(out,format='JPEG',quality=88)
+            rgb=self.camera_rgb(img,self.config['fov']) if self.camera_rgb else np.frombuffer(img.raw_data,dtype=np.uint8).reshape(img.height,img.width,4)[:,:,:3][:,:,::-1]
+            out=io.BytesIO();Image.fromarray(rgb).save(out,format='JPEG',quality=88)
             self.frames.publish(name,img.frame,out.getvalue())
     def close(self):
         self.stop.set();self.frames.close()

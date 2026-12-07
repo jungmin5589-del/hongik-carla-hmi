@@ -101,8 +101,9 @@ class NativeScenario(Scenario2):
                     self.log('scenario_onset', renderer='CARLA RGB', profile=self.profile,gap_m=gap,close_following_s=self.close_following_s)
             if self.highbeam_at is not None:
                 since = self.elapsed-self.highbeam_at
-                self.highbeam_on = (0 <= since < .6) or (1.1 <= since < 1.7)
-                if since >= 1.7:
+                self.highbeam_on = driving and not self.completed and ((0 <= since < .8) or (1.25 <= since < 2.05))
+                if since >= 2.05:
+                    self.highbeam_at = None
                     self.action_complete = True
             if self.last_action in ('widen', 'stop_request') and gap >= self.desired_gap-.5:
                 self.action_complete = True
@@ -125,6 +126,7 @@ class NativeScenario(Scenario2):
             self.action_complete = action == 'inspect'
             if action == 'highbeam':
                 self.highbeam_at = self.elapsed
+                self.highbeam_on = True
                 self.feedback = '상향등을 두 번 점멸하고 주변 흐름을 확인합니다.'
             elif action == 'stop_request':
                 self.desired_gap = self.WIDE_GAP
@@ -311,7 +313,7 @@ class NativeBridge:
         self.presentation='midterm';self.condition='B'
         self.language='ko';self.research=ResearchStore()
         self.command={'mode':'paused'};self.profile=None;self.scenario=None;self.ego=None
-        self.vehicles=[];self.pedestrian=None;self.cargo=None;self.camera=None;self.rig=None;self.collision=None;self.world=None;self.route=None;self.ego_s=100.
+        self.beam_panels=();self.vehicles=[];self.pedestrian=None;self.cargo=None;self.camera=None;self.rig=None;self.collision=None;self.world=None;self.route=None;self.ego_s=100.
         self.pending=queue.Queue();self.navigation=NativeNavigation(self);self.camera_generation=0
         self.run_dir=ROOT/'native-runs'/time.strftime('%Y%m%d-%H%M%S')
         self.run_dir.mkdir(parents=True,exist_ok=True)
@@ -326,14 +328,25 @@ class NativeBridge:
         threading.Thread(target=self.encode,daemon=True).start()
         self.runner=threading.Thread(target=self.run,daemon=True);self.runner.start()
 
+    def camera_rgb(self,img,fov):
+        arr=np.frombuffer(img.raw_data,dtype=np.uint8).reshape(img.height,img.width,4)
+        rgb=arr[:,:,:3][:,:,::-1]
+        for frame,panel in reversed(self.beam_panels):
+            if frame<=img.frame:
+                if panel is not None and img.frame-frame<=4:
+                    from native_beam import illuminate
+                    return illuminate(rgb,img.transform.get_inverse_matrix(),fov,panel)
+                break
+        return rgb
+
     def encode(self):
         times=[]
         while not self.stop.is_set():
             try:g,img=self.images.get(timeout=.5)
             except queue.Empty:continue
             if g!=self.camera_generation:continue
-            arr=np.frombuffer(img.raw_data,dtype=np.uint8).reshape(img.height,img.width,4)
-            output=BytesIO();Image.fromarray(arr[:,:,:3][:,:,::-1]).save(output,format='JPEG',quality=88)
+            rgb=self.camera_rgb(img,self.rig.config['fov'] if self.rig else 85.)
+            output=BytesIO();Image.fromarray(rgb).save(output,format='JPEG',quality=88)
             data=output.getvalue();now=time.monotonic();times=[t for t in times if now-t<3.];times.append(now)
             with self.frame_event:
                 if g!=self.camera_generation:continue
@@ -406,7 +419,8 @@ class NativeBridge:
         if actor is None:raise RuntimeError('Vehicle spawn blocked: '+role)
         # Bounding-box access is a synchronous RPC (~one engine tick). Vehicle
         # dimensions do not change during a run; avoid dozens of RPCs per frame.
-        item=dict(actor=actor,extent=actor.bounding_box.extent,s=s,offset=offset,role=role,speed=speed,steer=0.,acc=0.)
+        box=actor.bounding_box
+        item=dict(actor=actor,box=box,extent=box.extent,s=s,offset=offset,role=role,speed=speed,steer=0.,acc=0.)
         self.vehicles.append(item)
         actor.set_light_state(carla.VehicleLightState(carla.VehicleLightState.Position|carla.VehicleLightState.LowBeam))
         return item
@@ -414,7 +428,7 @@ class NativeBridge:
     def setup(self, profile):
         with self.lock:
             self.state.update(phase='preparing',error=None,mode='paused',drive_guard=None,departure_ready=False);self.command['mode']='paused'
-            self.ready_since=None
+            self.ready_since=None;self.beam_panels=()
             self.clear_actors()
             target=map_for_profile(profile)
             if self.world is None or not self.world.get_map().name.endswith('/'+target):self.connect(profile)
@@ -585,7 +599,7 @@ class NativeBridge:
             from lab_capture import LabCapture
             cfg=settings();cfg['render']=list(SIZES[quality])
             if self.profile=='carpool':cfg['eye']=cfg['carpool_eye']
-            self.rig=LabCapture(self.world,self.ego,cfg,receive);self.camera=self.rig.cameras['center']
+            self.rig=LabCapture(self.world,self.ego,cfg,receive,self.camera_rgb);self.camera=self.rig.cameras['center']
             self.state.update(quality=quality,width=cfg['render'][0],height=cfg['render'][1],rig=dict(enabled=True,fov=cfg['fov'],yaw=cfg['yaw'],eye=cfg['eye'],render=cfg['render'],display=cfg['display'],sensor_count=3))
             return
         w,h=SIZES[quality];bp=self.world.get_blueprint_library().find('sensor.camera.rgb')
@@ -858,6 +872,11 @@ class NativeBridge:
                             controls.append(carla.command.SetVehicleLightState(actor.id,carla.VehicleLightState(lights)))
                             item['light_state']=int(lights)
                     self.client.apply_batch(controls)
+                    if self.profile=='congestion' and (sc.highbeam_on or self.beam_panels and self.beam_panels[-1][1] is not None):
+                        from native_beam import rear_panel
+                        lead_snapshot=snapshot.find(lead['actor'].id)
+                        panel=rear_panel(lead_snapshot.get_transform(),lead['box']) if sc.highbeam_on and lead_snapshot else None
+                        self.beam_panels=(*self.beam_panels[-12:],(snapshot.frame+1,panel))
                     self.state.update(frame=snapshot.frame,speed_kph=round(speed,2),lane_error_m=round(error,3),
                                       profile=self.profile,physical_vehicles=len(self.vehicles),
                                       guided_background_vehicles=0,
@@ -1046,10 +1065,11 @@ def handler(bridge):
                     from survey_store import current
                     with bridge.lock:self.send(current(bridge))
                 elif path=='/admin/api/survey':
-                    from survey_store import read,schema
+                    from survey_store import read,schema,VERSION
                     trial=parse_qs(urlparse(self.path).query).get('trial',[''])[0]
                     with bridge.research.db() as db:row=db.execute('SELECT condition FROM trials WHERE id=?',(trial,)).fetchone()
-                    self.send(dict(record=read(bridge.research,trial),schema=schema(not row or row['condition'] not in ('A','AI_OFF'))))
+                    record=read(bridge.research,trial)
+                    self.send(dict(record=record,schema=schema(not row or row['condition'] not in ('A','AI_OFF'),(record or {}).get('schema_version',VERSION))))
                 elif path=='/experiment-ui.js':self.send((ROOT/'experiment_ui.js').read_bytes(),'application/javascript')
                 elif path.startswith('/api/stt'):
                     from stt_proxy import proxy_get
@@ -1219,6 +1239,9 @@ def handler(bridge):
                     if 'experiment_index' in body:
                         from experiment_protocol import spec
                         setting=spec(body['experiment_index'],body.get('option_order',0))
+                        setting['language']=body.get('language','ko')
+                        setting['voice_output']=body.get('voice_output','pc')
+                        if setting['language'] not in ('ko','en','zh') or setting['voice_output'] not in ('pc','tablet'):raise ValueError('Invalid participant language or audio output')
                         body.update(profile=setting['profile'],condition='B' if setting['ai_enabled'] else 'A',presentation='midterm')
                     profile=body.get('profile')
                     if profile not in PROFILES:raise ValueError('시나리오를 선택해 주세요.')
@@ -1237,7 +1260,7 @@ def handler(bridge):
                         bridge.pending.put(('profile',profile))
                     self.send({'accepted':True})
                     if body.get('open_navigation') is True:
-                        threading.Thread(target=webbrowser.open,args=('http://127.0.0.1:8774/navigation?voice=1',),daemon=True).start()
+                        threading.Thread(target=webbrowser.open,args=('http://127.0.0.1:8774/navigation?voice=1&lang='+bridge.language,),daemon=True).start()
                 elif self.path=='/api/command':self.send(bridge.navigation.command(body))
                 elif self.path=='/api/shutdown':
                     if body.get('confirm')!='stop-owned-app':raise ValueError('Invalid shutdown request')

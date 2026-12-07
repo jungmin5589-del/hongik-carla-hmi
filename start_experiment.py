@@ -1,8 +1,9 @@
 """Start the existing calibrated CARLA app with motion OFF and open study setup."""
-import json,sys,time,urllib.request,webbrowser
+import json,os,sys,time,urllib.request,webbrowser
 from pathlib import Path
 
 def main():
+ os.environ["HONGIK_LAB_BALANCED_CAMERAS"]="1"
  from lab_viewer import monitors,surround_rect
  from launch_lab import main as launch
  sys.argv=[sys.argv[0],'--welcome','--no-browser']+([] if surround_rect(monitors()) else ['--preview'])

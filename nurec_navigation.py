@@ -61,7 +61,7 @@ class NuRecNavigation(NavigationAdapter):
                     if self.requests[key]['action']!=action:raise ValueError('요청 ID가 중복됐어요.')
                     return self.requests[key]['queued']
                 if action=='study_fixed_help':
-                    text='지원 요청을 기록했어요. 실제 상담원 연결 기능은 아직 연결되지 않았어요.'
+                    text='현재 고객센터에 연결할 수 없어요.'
                 else:
                     self.pending=None;sc.require_action_available();sc.last_action='stop_request';sc.action_complete=True
                     sc.feedback='갓길 공간이 확인되지 않아 현재 차로에서 서서히 감속해요.'

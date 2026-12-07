@@ -11,6 +11,10 @@
   if(pack.strings[input])return pack.strings[input];
   const trimmed=input.trim();if(pack.strings[trimmed])return input.replace(trimmed,pack.strings[trimmed]);
   let m;
+  if((m=input.match(/^실내 온도를 (\d+)도로 설정(할까요\?|했어요\.)$/))){
+   const ask=m[2].endsWith('?');
+   return lang==='zh'?(ask?`将车内温度设为 ${m[1]}° 吗？`:`车内温度已设为 ${m[1]}°。`):(ask?`Set the cabin to ${m[1]}°?`:`Cabin temperature set to ${m[1]}°.`);
+  }
   if(lang==='zh'){
    if((m=input.match(/^현재 속도 ([\d.]+) km\/h(?: · 앞차 간격 약 ([\d.]+) m)?$/)))return `当前速度 ${m[1]} km/h`+(m[2]?` · 前车距离约 ${m[2]} 米`:'');
    if((m=input.match(/^감속해 앞차와 약 ([\d.]+)m 간격을 확보했어요\.$/)))return `已减速，与前车保持约 ${m[1]} 米距离。`;
@@ -48,7 +52,7 @@
  function localize(value){
   if(Array.isArray(value))return value.map(localize);
   if(value&&typeof value==='object'){
-   const out={};for(const [key,item] of Object.entries(value))out[key]=localize(item);
+   const out={};for(const [key,item] of Object.entries(value))out[key]=key==='answers'?item:localize(item);
    // Only replace a prepared narration. A missing Korean URL never turns a
    // progress/result message into an unrelated arrival or scenario announcement.
    if(value.narration?.url){const key=value.narration.url.split('/').pop().replace(/\.wav$/,'');const voice=pack.voices[key];if(voice)out.narration={...voice,url:voice.cached?audioURL(key):null,language:lang};}
@@ -60,6 +64,7 @@
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href);
   if(mobile&&url.origin===location.origin&&url.pathname==='/m/api/state'){url.searchParams.set('lang',lang);input=url;}
   const response=await originalFetch(input,init);if(lang==='ko')return response;
+  if(url.pathname.includes('/stt/jobs/'))return response;
   if(url.origin!==location.origin||!/^\/(?:m\/api|api|state|control)(?:\/|$)/.test(url.pathname)||url.pathname.startsWith('/api/language/')||url.pathname.startsWith('/api/participant')||!response.headers.get('content-type')?.includes('application/json'))return response;
   await ready;const translated=localize(await response.json()),headers=new Headers(response.headers);headers.delete('content-length');headers.delete('content-encoding');
   return new Response(JSON.stringify(translated),{status:response.status,statusText:response.statusText,headers});

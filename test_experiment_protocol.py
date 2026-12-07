@@ -14,6 +14,9 @@ class ProtocolTests(unittest.TestCase):
   self.sc.study.bind(self.b,'B');self.nav=NativeNavigation(self.b);self.sc.tick(31,True,35,24.)
  def tearDown(self):self.sc.events.close();self.tmp.cleanup()
  def req(self,text,execute=False,**extra):return request(self.b,dict(session_id=self.sc.session,text=text,execute=execute,**extra))
+ def test_en_and_zh_passenger_requests(self):
+  for text,action in [('Warn me if it becomes risky','notify'),('Leave more room behind the car ahead','widen'),('和前车再拉开一点距离','widen'),('安全时超车','pass')]:
+   self.assertEqual(self.req(text)['action'],action)
  def test_proposal_never_executes(self):
   r=self.req('앞차랑 거리 더 넓혀 줘');self.assertEqual(r['action'],'widen');self.assertEqual(self.sc.study.phase,'idle')
   self.req('앞차랑 거리 더 넓혀 줘',True);self.assertEqual(self.sc.study.phase,'queued')
@@ -56,6 +59,36 @@ class ProtocolTests(unittest.TestCase):
   p=self.sc.study.protocol;self.req('위험해지면 알려 줘',True);p.notified=True;p.notify_at=self.sc.elapsed
   self.req('경적 울려 줘',True);self.sc.elapsed+=30;p.tick(.1,True)
   self.assertFalse(p.watch);self.assertEqual(self.sc.study.action,'horn');self.assertEqual(self.sc.study.phase,'applying')
+ def test_s1_third_card_flashes_ego_lights_then_finishes(self):
+  with tempfile.TemporaryDirectory() as folder:
+   sc=StudyNative('congestion',Path(folder)/'events.jsonl')
+   try:
+    b=NS(scenario=sc,profile='congestion',presentation='midterm',condition='B',experiment_spec=spec(2),lock=threading.RLock(),ego=None,state={},command={'mode':'auto'})
+    sc.study.bind(b,'B');sc.onset=True;sc.elapsed=70.
+    for order in (0,1):
+     cards=options('congestion',order)
+     self.assertEqual(cards[2]['action'],'study_highbeam')
+     self.assertNotIn('study_horn',[c['action'] for c in cards])
+    for phrase in ('하이빔','flash the high beams','闪两次远光灯'):self.assertEqual(intent(phrase,'congestion'),'highbeam')
+    self.assertIsNone(intent('경적 울려 줘','congestion'))
+    request(b,dict(session_id=sc.session,text='상향등',source='voice',execute=True))
+    sc.tick(sc.study.request_delay+.1,True,25,1.5);sc.study.tick(.1,True)
+    self.assertTrue(sc.highbeam_on)
+    for dt,on,done in ((.85,False,False),(.45,True,False),(.80,False,True)):
+     sc.tick(dt,True,25,1.5);sc.study.tick(dt,True)
+     self.assertEqual((sc.highbeam_on,sc.completed),(on,done))
+    self.assertEqual(sc.horn_count,0);self.assertEqual(sc.completion_reason,'highbeam_finished')
+   finally:sc.events.close()
+
+ def test_beam_reflection_is_bright_and_localized(self):
+  import numpy as np
+  from native_beam import illuminate
+  picture=np.full((360,640,3),85,dtype=np.uint8)
+  face=np.array([[6.,y,z,1.] for y,z in ((-1,-.4),(1,-.4),(1,.4),(-1,.4))])
+  result=illuminate(picture,np.eye(4),70,face)
+  self.assertGreater(int(result.max())-85,100)
+  self.assertTrue(np.array_equal(result[:100],picture[:100]))
+  self.assertTrue(np.array_equal(result[-100:],picture[-100:]))
  def test_options_match_engine_and_keep_maintain(self):
   self.assertEqual({x['action'] for x in self.nav.options()},{'study_notify','study_widen','study_pass','study_horn','study_maintain'})
   self.assertNotEqual(options('night',0)[0],options('night',1)[0])

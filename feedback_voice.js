@@ -8,7 +8,7 @@ addEventListener('DOMContentLoaded',()=>{
  if(channel)channel.onmessage=()=>stop();
  const load=()=>fetch('/api/research-voice?lang='+lang(),{cache:'no-store'}).then(r=>r.json()).then(p=>pack=p).catch(()=>null);
  const ready=load();
- async function say(key){if(!enabled||document.visibilityState!=='visible')return;const requested=++turn;await ready;if(pack?.language!==lang())await load();if(requested!==turn)return;
+ async function say(key){if(window.HongikNarratorAllowed?.()===false||window.hongikVoiceMuted||document.querySelector('#post-drive-survey[open]')||!enabled||document.visibilityState!=='visible')return;const requested=++turn;await ready;if(pack?.language!==lang())await load();if(window.HongikNarratorAllowed?.()===false||window.hongikVoiceMuted||requested!==turn||document.querySelector('#post-drive-survey[open]'))return;
   if(key.startsWith('intent:'))key=pack?.intent_actions?.[key.slice(7)]||null;
   if(!key)return;
   if(key.startsWith('result:'))key=pack?.actions?.[key.slice(7)]||'unfulfilled';
