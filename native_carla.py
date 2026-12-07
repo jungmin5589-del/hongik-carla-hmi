@@ -43,6 +43,7 @@ from traffic_intro import fast_positions,passing_speed,limited_offset,large_vehi
 from passing_traffic import recycle_destination,PassingRelease,paced_speed
 from congestion_arrival import arrival_plan,traffic_readiness
 from traffic_entry import entry_slot_clear
+from ego_traffic_signals import EgoTrafficSignals, cap_command
 from traffic_intro import NOVICE_ONSET_GAP
 from s1_natural_traffic import configure as configure_s1_traffic, varied_speed, update_merges, reset_return, configure_releases
 from drowsy_driver import clear_lateral_target
@@ -544,6 +545,10 @@ class NativeBridge:
                     stage.extend([carla.command.SetSimulatePhysics(item['actor'].id,False),
                                   carla.command.ApplyTransform(item['actor'].id,carla.Transform(carla.Location(z=-1000.-index*12.)))])
                 self.client.apply_batch(stage)
+            self.ego_signals=None
+            if profile in ('congestion','night'):
+                self.ego_signals=EgoTrafficSignals(self.route,self.world.get_actors().filter('traffic.traffic_light*'),self.scenario.log)
+            self.state['ego_traffic_signal']=None
             self.make_camera(self.state['quality'])
             sensor=self.world.get_blueprint_library().find('sensor.other.collision')
             self.collision=self.world.spawn_actor(sensor,carla.Transform(),attach_to=self.ego)
@@ -613,7 +618,7 @@ class NativeBridge:
         from lab_settings import enabled,settings
         if enabled():
             from lab_capture import LabCapture
-            cfg=settings();cfg['render']=list(SIZES[quality]);cfg['coherent_capture']=self.profile=='congestion'
+            cfg=settings();cfg['render']=list(SIZES[quality]);cfg['coherent_capture']=self.profile in ('congestion','night')
             if self.profile=='carpool':cfg['eye']=cfg['carpool_eye']
             self.rig=LabCapture(self.world,self.ego,cfg,receive,self.camera_rgb);self.rig.start();self.camera=self.rig.cameras['center']
             self.state.update(quality=quality,width=cfg['render'][0],height=cfg['render'][1],rig=dict(enabled=True,fov=cfg['fov'],yaw=cfg['yaw'],eye=cfg['eye'],render=cfg['render'],display=cfg['display'],sensor_count=3))
@@ -849,12 +854,6 @@ class NativeBridge:
                             item['speed']=varied_speed(item,item['free_speed_kph'],elapsed)
                         item['speed']=curve_speed_limit(self.route,item['s'],item['offset'],item['speed'])
                         actor=item['actor'];actor_snapshot=snapshot.find(actor.id)
-                        if item.get('natural_flow'):
-                            indicator=0.<item.get('merge_progress',0.)<1.
-                            if indicator!=item.get('return_indicator',False):
-                                lights=carla.VehicleLightState.Position|carla.VehicleLightState.LowBeam
-                                if indicator:lights|=carla.VehicleLightState.RightBlinker
-                                actor.set_light_state(carla.VehicleLightState(lights));item['return_indicator']=indicator
                         tr=actor_snapshot.get_transform();v=actor_snapshot.get_velocity().length()
                         traffic_alignment.append(dict(tracking_alignment(self.route,item,tr),s_m=round(item['s'],2),speed_kph=round(v*3.6,2),recycles=item.get('recycle_count',0)))
                         preview=(lambda ahead:sc.study.steering_offset(ahead,item['offset'])) if j==0 and getattr(sc,'study',None) else None
@@ -883,18 +882,27 @@ class NativeBridge:
                             ceiling,column_brake=convoy_limits(truck_members[item['formation_lane']],item['s'])
                             target_mps=min(target_mps,ceiling)
                             emergency=emergency or column_brake
+                        signal_decision=None
+                        if j==0 and self.ego_signals:
+                            front_extent=max(0.,item['box'].location.x+item['extent'].x)
+                            signal_decision=self.ego_signals.update(item['s'],my_offset,item['offset'],v,front_extent,driving)
+                            target_mps,emergency=cap_command(target_mps,emergency,signal_decision)
+                            self.state['ego_traffic_signal']=signal_decision
                         if j==0 and s1_ego and vehicle_following.EGO_PEDAL_SMOOTHING:
                             throttle,brake,item['command_speed']=vehicle_following.smooth_longitudinal(
                                 v,target_mps,item.get('command_speed',v),dt,item.get('pedals',(0.,0.)),emergency,driving)
                             item['pedals']=(throttle,brake)
                         else:
                             throttle,brake,item['command_speed']=longitudinal(v,target_mps,item.get('command_speed',v),dt,emergency,driving)
+                        if signal_decision and signal_decision['hold']:
+                            throttle,brake,item['command_speed']=0.,1.,0.
                         traffic_alignment[-1].update(control_target_kph=round(target_mps*3.6,2),following_gap_m=round(bumper_gap,3) if bumper_gap is not None else None,brake=round(brake,3),column_brake=column_brake)
                         if item['role']=='truck' and brake==0.:throttle=min(.9,throttle*1.3)
                         controls.append(carla.command.ApplyVehicleControl(actor.id,carla.VehicleControl(
                             throttle=throttle,brake=brake,steer=item['steer'],hand_brake=not driving and v<.2)))
                         lights=carla.VehicleLightState.Position|carla.VehicleLightState.LowBeam
                         if brake>.05:lights|=carla.VehicleLightState.Brake
+                        if item.get('natural_flow') and 0.<item.get('merge_progress',0.)<1.:lights|=carla.VehicleLightState.RightBlinker
                         if j==0 and sc.highbeam_on:lights|=carla.VehicleLightState.HighBeam
                         if j==0 and driving and getattr(sc,'study',None) and sc.study.turn_signal()=='left':lights|=carla.VehicleLightState.LeftBlinker
                         if item.get('light_state')!=int(lights):
