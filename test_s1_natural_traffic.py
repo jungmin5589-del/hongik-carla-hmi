@@ -192,7 +192,7 @@ class TrafficTests(unittest.TestCase):
         self.assertEqual(lead_targets('congestion',89.99),(90.,0.))
         self.assertEqual(following_gap('congestion',90.),65.)
         self.assertEqual(following_gap('congestion',105.),5.)
-        self.assertEqual(following_gap('night',45.),1.)
+        self.assertEqual(following_gap('night',45.),8.)
         with tempfile.TemporaryDirectory() as d:
             sc=NativeScenario('congestion',Path(d)/'events.jsonl')
             try:

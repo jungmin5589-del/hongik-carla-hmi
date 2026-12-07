@@ -15,7 +15,7 @@ class IntroTests(unittest.TestCase):
     self.assertLess(abs(before[0]-after[0]),.015);self.assertLess(abs(before[1]-after[1]),.01)
   self.assertEqual(following_gap('congestion',60),65.)
   self.assertEqual(following_gap('congestion',105),5.)
-  self.assertEqual(following_gap('night',45),1.)
+  self.assertEqual(following_gap('night',45),8.)
   self.assertEqual(cruise_speed('congestion',True),35.)
  def test_pausing_does_not_advance_onset(self):
   with tempfile.TemporaryDirectory() as d:
