@@ -72,6 +72,13 @@ class EgoTrafficSignals:
         self.log('ego_signal_map', source='CARLA get_stop_waypoints',
                  map_stop_waypoints=total, route_stop_waypoints=len(self.stops))
 
+    def independent_copy(self, log):
+        other=type(self).__new__(type(self))
+        other.route=self.route;other.log=log
+        other.stops=[dict(stop) for stop in self.stops]
+        other.committed=None;other.last_event=None;other.watch=None;other.stop_latch=None
+        return other
+
     def update(self, ego_s, actual_offset, target_offset, speed, front_extent, driving=True):
         front_s = ego_s + front_extent
         if self.committed and front_s > self.committed[1]+5.:
@@ -95,7 +102,7 @@ class EgoTrafficSignals:
             relevant=min(abs(latched['offset']-actual_offset),abs(latched['offset']-target_offset))<=self.route.width*.55
             if state in ('Green','Off') or not relevant:
                 self.stop_latch=None
-            elif line_s-front_s<0.:
+            elif line_s+latched.get('stop_offset_m',0.)-front_s<0.:
                 result=signal_limit('Red',0.,speed)
                 result.update(light_id=light.id,state=state,distance_m=round(line_s-front_s,3),
                               action='hold_overrun',emergency=True,hold=True,
@@ -106,7 +113,7 @@ class EgoTrafficSignals:
             if min(abs(stop['offset']-actual_offset),abs(stop['offset']-target_offset)) > self.route.width*.55:
                 continue
             delta=route_gap(self.route,stop['s'],ego_s)
-            distance=delta-front_extent
+            distance=delta-front_extent+stop.get('stop_offset_m',0.)
             if 0. <= distance <= LOOKAHEAD_M:
                 choices.append((distance,stop,ego_s+delta))
         if not choices:
@@ -120,11 +127,18 @@ class EgoTrafficSignals:
             stopping_yellow=bool(state=='Yellow' and self.stop_latch and self.stop_latch[0]['light'].id==light.id)
             result=signal_limit('Red' if stopping_yellow else state,distance,speed,committed)
             result['state']=state
+            physical_distance=distance-stop.get('stop_offset_m',0.)
+            result['distance_m']=round(physical_distance,3)
+            if stop.get('ignore_signal'):
+                result.update(max_speed_mps=None,emergency=False,hold=False,committed=False,
+                              action='clear' if state in ('Green','Off') else 'missed_signal')
+                self.stop_latch=None
+            if 'behavior' in stop:result['behavior']=stop['behavior']
             result.update(light_id=light.id,road_id=stop['road_id'],lane_id=stop['lane_id'])
             if result['committed']:self.committed=(light.id,line_s)
             elif self.committed and self.committed[0]==light.id:self.committed=None
             if result['max_speed_mps'] is not None:self.stop_latch=(stop,line_s)
-            self.watch=(stop,line_s,distance)
+            self.watch=(stop,line_s,physical_distance)
         return self._record(result)
 
     def _record(self,result):

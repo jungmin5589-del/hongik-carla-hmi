@@ -44,6 +44,7 @@ from passing_traffic import recycle_destination,PassingRelease,paced_speed
 from congestion_arrival import arrival_plan,traffic_readiness
 from traffic_entry import entry_slot_clear
 from ego_traffic_signals import EgoTrafficSignals, cap_command
+from s2_lead_flow import configure_signal_behavior, LeadRegroup
 from traffic_intro import NOVICE_ONSET_GAP
 from s1_natural_traffic import configure as configure_s1_traffic, varied_speed, update_merges, reset_return, configure_releases
 from drowsy_driver import clear_lateral_target
@@ -548,7 +549,13 @@ class NativeBridge:
             self.ego_signals=None
             if profile in ('congestion','night'):
                 self.ego_signals=EgoTrafficSignals(self.route,self.world.get_actors().filter('traffic.traffic_light*'),self.scenario.log)
-            self.state['ego_traffic_signal']=None
+            self.lead_signals=None;self.lead_regroup=None
+            if profile=='night':
+                lead_log=lambda event,**data:self.scenario.log(event.replace('ego_','lead_',1),**data)
+                self.lead_signals=self.ego_signals.independent_copy(lead_log)
+                self.lead_regroup=LeadRegroup(self.route,self.scenario.log)
+                configure_signal_behavior(self.lead_signals,int(self.scenario.session[:8],16),self.scenario.log,self.lead_regroup)
+            self.state.update(ego_traffic_signal=None,lead_traffic_signal=None,lead_regroup=None)
             self.make_camera(self.state['quality'])
             sensor=self.world.get_blueprint_library().find('sensor.other.collision')
             self.collision=self.world.spawn_actor(sensor,carla.Transform(),attach_to=self.ego)
@@ -748,6 +755,7 @@ class NativeBridge:
                         lead['speed'],requested_offset=lead_targets(self.profile,elapsed,practice,elapsed<sc.settle_until)
                         if self.profile=='night':
                             requested_offset*=self.route.sustained_weave_factor(lead['s'])
+                            if self.lead_regroup and self.lead_regroup.waiting:requested_offset=0.
                             lp,ly=self.route.sample(lead['s']);lt=snapshot.find(lead['actor'].id).get_transform()
                             actual_offset=(lt.location.x-lp[0])*-math.sin(ly)+(lt.location.y-lp[1])*math.cos(ly)
                             neighbors=[]
@@ -882,19 +890,31 @@ class NativeBridge:
                             ceiling,column_brake=convoy_limits(truck_members[item['formation_lane']],item['s'])
                             target_mps=min(target_mps,ceiling)
                             emergency=emergency or column_brake
-                        signal_decision=None
+                        signal_decision=None;regroup_decision=None
                         if j==0 and self.ego_signals:
                             front_extent=max(0.,item['box'].location.x+item['extent'].x)
                             signal_decision=self.ego_signals.update(item['s'],my_offset,item['offset'],v,front_extent,driving)
                             target_mps,emergency=cap_command(target_mps,emergency,signal_decision)
                             self.state['ego_traffic_signal']=signal_decision
+                        elif j==1 and self.profile=='night' and self.lead_signals:
+                            front_extent=max(0.,item['box'].location.x+item['extent'].x)
+                            signal_decision=self.lead_signals.update(item['s'],my_offset,item['offset'],v,front_extent,driving)
+                            target_mps,emergency=cap_command(target_mps,emergency,signal_decision)
+                            self.state['lead_traffic_signal']=signal_decision
+                            study=getattr(sc,'study',None)
+                            allow_regroup=getattr(study,'phase','idle')=='idle' and not getattr(study,'action',None)
+                            regroup_decision=self.lead_regroup.update(item['s'],ego['s'],v,speed/3.6,
+                                item['extent'].x+ego['extent'].x,sc.desired_gap,
+                                self.state.get('ego_traffic_signal'),driving,allow_regroup)
+                            target_mps,emergency=cap_command(target_mps,emergency,regroup_decision)
+                            self.state['lead_regroup']=regroup_decision
                         if j==0 and s1_ego and vehicle_following.EGO_PEDAL_SMOOTHING:
                             throttle,brake,item['command_speed']=vehicle_following.smooth_longitudinal(
                                 v,target_mps,item.get('command_speed',v),dt,item.get('pedals',(0.,0.)),emergency,driving)
                             item['pedals']=(throttle,brake)
                         else:
                             throttle,brake,item['command_speed']=longitudinal(v,target_mps,item.get('command_speed',v),dt,emergency,driving)
-                        if signal_decision and signal_decision['hold']:
+                        if (signal_decision and signal_decision['hold']) or (regroup_decision and regroup_decision['hold']):
                             throttle,brake,item['command_speed']=0.,1.,0.
                         traffic_alignment[-1].update(control_target_kph=round(target_mps*3.6,2),following_gap_m=round(bumper_gap,3) if bumper_gap is not None else None,brake=round(brake,3),column_brake=column_brake)
                         if item['role']=='truck' and brake==0.:throttle=min(.9,throttle*1.3)
