@@ -544,7 +544,13 @@ class NativeBridge:
                 fleet_sensor=self.world.spawn_actor(sensor,carla.Transform(),attach_to=item['actor'])
                 fleet_sensor.listen(lambda event,actor_id=item['actor'].id:self.on_collision(event,actor_id))
                 self.fleet_sensors.append(fleet_sensor)
-            if self.motion:self.motion.attach(self.world,self.ego,profile)
+            if self.motion:
+                scenario = self.scenario
+                drive_clock = lambda: (scenario.elapsed,
+                    self.command.get('mode') == 'auto' and not scenario.completed)
+                spec = getattr(self, 'experiment_spec', None) or {}
+                self.motion.attach(self.world, self.ego, profile,
+                    drive_clock=drive_clock, practice=bool(spec.get('practice')))
             self.state.update(phase='live',profile=profile,scene_id='native-'+target.lower(),route_length_m=round(self.route.length),
                               lane_count=len(self.route.lane_offsets),
                               physical_pedestrians=1 if profile in ('yield','carpool') else 0,error=None,mode='paused',speed_kph=0)

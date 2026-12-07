@@ -77,6 +77,101 @@ def _build_data(snapshot, vehicle):
     }
 
 
+class AccelSpikeGuard:
+    """한 샘플만 튀는 가속도(도로 이음매·물리 접촉 글리치)를 6DOF 입력 전에 걸러낸다.
+
+    2026-11-25 s1(정체) 1분 41초: Town04 x≈87~92 도로 이음매에서 sway/heave 가
+    한 프레임씩 튀고, 이후 전후 가속도가 프레임마다 ±3 m/s² 로 번갈아 튀었다.
+    - 직전 출력과 차이가 jump 이하 → 그대로 통과 (정상 주행엔 지연 0)
+    - 크게 튄 샘플 → 직전 값 유지(최대 max_hold 샘플). 다음 샘플이 그 튄 값과
+      가까우면 진짜 변화로 보고 받아들인다(계단 변화는 1샘플 지연만).
+    - 계속 크게 흔들리면 max_hold 이후 jump 만큼씩만 따라간다(값이 굳지 않게).
+    Rust/Python 백엔드 모두 이 collector 의 data 를 쓰므로 양쪽에 같이 적용된다.
+    """
+    AXES = ("x", "y", "z")
+
+    def __init__(self, jump=1.0, max_hold=2):
+        self.jump = float(jump)
+        self.max_hold = int(max_hold)
+        self.reset()
+
+    def reset(self):
+        self.out = None
+        self.pending = {a: None for a in self.AXES}
+        self.held = {a: 0 for a in self.AXES}
+        self.rejected = 0
+
+    def __call__(self, accel):
+        if self.out is None:
+            self.out = {a: accel[a] for a in self.AXES}
+            return dict(self.out)
+        result = {}
+        for a in self.AXES:
+            v, prev, pend = accel[a], self.out[a], self.pending[a]
+            if abs(v - prev) <= self.jump:
+                out, self.pending[a], self.held[a] = v, None, 0
+            elif pend is not None and abs(v - pend) <= self.jump:
+                out, self.pending[a], self.held[a] = v, None, 0
+            elif self.held[a] < self.max_hold:
+                out, self.pending[a] = prev, v
+                self.held[a] += 1
+                self.rejected += 1
+            else:
+                # 계속 크게 흔들림: 최근 두 샘플의 중간값 쪽으로만 따라간다.
+                # (최신 값 쪽으로 가면 ±3 교대 떨림이 0/1 계단파가 되어 EMA 를 통과함 — 19:44 회차)
+                mid = 0.5 * (v + pend) if pend is not None else v
+                out = prev + max(-self.jump, min(self.jump, mid - prev))
+                self.pending[a], self.held[a] = v, 0
+            result[a] = out
+        self.out = result
+        return dict(result)
+
+
+class MotionConditioner:
+    """시나리오별 6DOF 입력 축소 (Rust/Python 백엔드 공통 — process 전에 data 를 조정).
+
+    2026-11-25 s1(정체) 리그 피드백: 기본 주행 앞뒤가 s2 보다 큼, 1:08 좌우(roll) 출렁임,
+    오르막 꼭대기 heave 출렁임. 프로파일 A 상수(Rust 엔진 내장)는 그대로 두고 입력만 줄인다.
+      surge : 차체 전후 가속도 × surge
+      sway  : 차체 좌우 가속도 × sway
+      heave : 수직 가속도 × heave  (heave 기준값 -9.81×0.3 은 그대로 유지됨)
+      roll  : 차체 roll 각 × roll, 시정수 roll_tau 초로 평활 (도로 기울기 변화가 툭 바뀌지 않게)
+      pitch_down / pitch_up : 도로 경사(차체 pitch 각, deg)를 pitch_tau 초로 평활하고
+              pitch_deadband 를 뺀 만큼 × 계수 → rotation["pitch_cue"] (프로파일 A 출력 pitch 에 더해짐).
+              내리막 = 음수(코 다운, 제동 틸트와 같은 방향). 0 이면 꺼짐 (2026-11-25 내리막 체감).
+    """
+
+    def __init__(self, surge=1.0, sway=1.0, heave=1.0, roll=1.0, roll_tau=0.0,
+                 pitch_down=0.0, pitch_up=0.0, pitch_deadband=0.0, pitch_tau=0.0, dt=DT):
+        self.k = dict(surge=float(surge), sway=float(sway), heave=float(heave), roll=float(roll))
+        self.alpha = 1.0 if roll_tau <= 0 else dt / (roll_tau + dt)
+        self._roll = None
+        self.pitch_down, self.pitch_up = float(pitch_down), float(pitch_up)
+        self.pitch_deadband = float(pitch_deadband)
+        self.pitch_alpha = 1.0 if pitch_tau <= 0 else dt / (pitch_tau + dt)
+        self._slope = None
+
+    def __call__(self, data):
+        import math
+        acc, rot = data["acceleration"], data["rotation"]
+        yaw = math.radians(rot["yaw"])
+        c, s = math.cos(yaw), math.sin(yaw)
+        lon = (acc["x"] * c + acc["y"] * s) * self.k["surge"]
+        lat = (-acc["x"] * s + acc["y"] * c) * self.k["sway"]
+        data["acceleration"] = {"x": lon * c - lat * s, "y": lon * s + lat * c, "z": acc["z"] * self.k["heave"]}
+        r = rot["roll"] * self.k["roll"]
+        self._roll = r if self._roll is None else self._roll + self.alpha * (r - self._roll)
+        data["rotation"] = dict(rot, roll=self._roll)
+        if self.pitch_down or self.pitch_up:
+            p = rot["pitch"]
+            self._slope = p if self._slope is None else self._slope + self.pitch_alpha * (p - self._slope)
+            excess = abs(self._slope) - self.pitch_deadband
+            gain = self.pitch_down if self._slope < 0 else self.pitch_up
+            cue = 0.0 if excess <= 0 else gain * excess * (1.0 if self._slope > 0 else -1.0)
+            data["rotation"]["pitch_cue"] = cue
+        return data
+
+
 # ──────────────────────────────────────────────────────────────
 # 백그라운드 모드용 상태
 # ──────────────────────────────────────────────────────────────
@@ -84,7 +179,7 @@ _stop_event = threading.Event()
 _thread = None
 
 
-def _collector_loop(world, vehicle):
+def _collector_loop(world, vehicle, spike_guard=None, conditioner=None, sample_transform=None):
     print("[Collector] 6DOF 송신 루프 시작 (background)")
     map_short = world.get_map().name.split("/")[-1]
     actor_id = vehicle.id
@@ -109,6 +204,12 @@ def _collector_loop(world, vehicle):
         next_due = sim_t + DT if next_due is None or sim_t - next_due > DT else next_due + DT
 
         data = _build_data(snapshot, vehicle)
+        if spike_guard is not None:
+            data["acceleration"] = spike_guard(data["acceleration"])
+        if conditioner is not None:
+            data = conditioner(data)
+        if sample_transform is not None:
+            data = sample_transform(data)
         motion = process_and_send_6dof(data)              # 6DOF UDP (+ 6축 반환)
         frame = _viewer_frame(data, map_short, actor_id)  # CARLA 위치 (HDMap 뷰어용)
         if isinstance(motion, dict):
@@ -147,7 +248,9 @@ def stop_collector():
 #   - run_collector(world, vehicle, background=True) → 시나리오 내부에서 백그라운드 스레드로
 # ──────────────────────────────────────────────────────────────
 
-def run_collector(world=None, vehicle=None, background=False):
+def run_collector(world=None, vehicle=None, background=False, spike_guard=False, scales=None, sample_transform=None):
+    """spike_guard=True 면 AccelSpikeGuard 로 한 샘플짜리 가속도 튐을 걸러낸다(백그라운드 모드).
+    scales={surge,sway,heave,roll,roll_tau} 면 MotionConditioner 로 6DOF 입력을 줄인다."""
     if background:
         if world is None or vehicle is None:
             raise ValueError("background=True 모드에서는 world와 vehicle을 넘겨야 합니다.")
@@ -158,8 +261,12 @@ def run_collector(world=None, vehicle=None, background=False):
         _stop_event.clear()
         reset_pipeline()   # 새 ego → 필터·리미터 상태 0 에서 시작
         start_ws_server()  # HDMap 웹 뷰어용 인프로세스 WebSocket 서버 (ws://127.0.0.1:8765)
+        guard = AccelSpikeGuard() if spike_guard else None
+        print(f"[Collector] 가속도 튐 필터: {'켜짐' if guard else '꺼짐'}")
+        cond = MotionConditioner(**scales) if scales else None
+        print(f"[Collector] 6DOF 입력 축소: {scales if cond else '없음'}")
         _thread = threading.Thread(
-            target=_collector_loop, args=(world, vehicle), daemon=True
+            target=_collector_loop, args=(world, vehicle, guard, cond, sample_transform), daemon=True
         )
         _thread.start()
         return
