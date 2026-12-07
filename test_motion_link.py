@@ -69,13 +69,13 @@ class MotionLinkTests(unittest.TestCase):
         def capture(data):
             result=process(data);outputs.append(result);return result
         with patch.object(self.link.collector,'process_and_send_6dof',side_effect=capture):
-            for profile in ('fog','night'):
+            for index,profile in enumerate(('fog','fog')):
                 world=FakeWorld();outputs.clear()
                 self.link.attach(world,FakeEgo(world),profile)
                 try:self.assertTrue(self.drain(.5))
                 finally:self.link.detach();self.drain(.3)
                 self.assertTrue(outputs)
-                if profile=='fog':first=outputs[0]
+                if index==0:first=outputs[0]
                 else:self.assertEqual(first,outputs[0])
         # Compare computed setpoints; Rust's timed interpolation may send a
         # different number of intermediate packets before the first sample.

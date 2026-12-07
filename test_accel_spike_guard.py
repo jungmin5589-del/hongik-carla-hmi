@@ -67,11 +67,11 @@ class SpikeGuardTests(unittest.TestCase):
         finally:
             os.environ.pop('HONGIK_MOTION_DOWNHILL_PITCH',None)
             if old is not None:os.environ['HONGIK_MOTION_DOWNHILL_PITCH']=old
-    def test_scales_only_for_s1_and_switchable(self):
+    def test_scenario_scales_are_switchable(self):
         from motion_link import profile_scales
         old=os.environ.pop('HONGIK_MOTION_PROFILE_SCALES',None)
         try:
-            self.assertIsNotNone(profile_scales('congestion'));self.assertIsNone(profile_scales('night'))
+            self.assertIsNotNone(profile_scales('congestion'));self.assertEqual(profile_scales('night'),{'heave':0.0});self.assertIsNone(profile_scales('cargo'))
             os.environ['HONGIK_MOTION_PROFILE_SCALES']='0';self.assertIsNone(profile_scales('congestion'))
         finally:
             os.environ.pop('HONGIK_MOTION_PROFILE_SCALES',None)

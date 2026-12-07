@@ -36,12 +36,15 @@ def spike_guard_enabled(profile):
 
 # Per-scenario 6DOF input reduction (2026-11-25 rig feedback on s1 = congestion):
 #   fore-aft larger than s2 -> surge 0.6 (s2 normal-driving level), crest/camber wobble at 1:08
-#   -> roll halved and smoothed, heave 0.7, sway 0.8. Other scenarios are unchanged.
+#   -> roll halved and smoothed, heave 0.7, sway 0.8. S2 flat-heave override is below.
 # Downhill cue (2026-11-25 20:40 rig feedback "내리막 느낌이 안 남"): profile A sends pitch 0, so the
 # s1 downhill (x 90->405, up to 6% = 3.4 deg) felt flat. The smoothed road slope beyond 0.5 deg
 # x 0.025 becomes a nose-down pitch (peak ~-0.07 of the 0.1 limit). Uphill stays 0 (pitch_up).
 PROFILE_SCALES={'congestion':dict(surge=.6,sway=.8,heave=.7,roll=.5,roll_tau=.4,
-                                  pitch_down=.025,pitch_up=0.,pitch_deadband=.5,pitch_tau=1.5)}
+                                  pitch_down=.025,pitch_up=0.,pitch_deadband=.5,pitch_tau=1.5),
+                # S2 flat-road feel: discard vertical acceleration only.
+                # Keep the existing gravity offset, other axes and neutral exit.
+                'night':dict(heave=0.0)}
 PITCH_KEYS=('pitch_down','pitch_up','pitch_deadband','pitch_tau')
 
 def off(name,default='1'):return os.environ.get(name,default).strip().lower() in ('0','off','false')
