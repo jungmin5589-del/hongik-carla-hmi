@@ -80,17 +80,22 @@ class MotionLinkTests(unittest.TestCase):
         # Compare computed setpoints; Rust's timed interpolation may send a
         # different number of intermediate packets before the first sample.
 
-    def test_s2_flat_road_outputs_and_neutral_exit(self):
+    def test_s2_road_feel_outputs_and_neutral_exit(self):
         world=FakeWorld();self.drain(.2)
-        self.link.attach(world,FakeEgo(world),'night')
+        class RoadEgo(FakeEgo):
+            def get_acceleration(self):return self._v(2.5,1.5,.3*math.sin(self.world.t*10))
+        self.link.attach(world,RoadEgo(world),'night')
         try:
-            self.assertTrue(self.link.status['s2_flat_road']['enabled'])
+            self.assertTrue(self.link.status['s2_road_feel']['enabled'])
             packets=self.drain(1.)
             self.assertTrue(packets)
             axes=[PACKET.unpack(p)[1:7] for p in packets]
             # wire: roll, pitch, yaw, sway, surge, heave
             for a in axes:
-                for index in (0,1,5):self.assertAlmostEqual(a[index],0.,places=6)
+                self.assertAlmostEqual(a[1],0.,places=6)
+                self.assertLess(abs(a[5]),.3)
+            self.assertTrue(any(abs(a[0])>0.001 for a in axes))
+            self.assertTrue(any(abs(a[5])>0.001 for a in axes))
             self.assertTrue(any(abs(a[2])>0.01 for a in axes))
             self.assertTrue(any(abs(a[3])>0.01 for a in axes))
         finally:self.link.detach()

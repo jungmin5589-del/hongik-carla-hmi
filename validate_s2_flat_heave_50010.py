@@ -36,7 +36,7 @@ def main():
         for turning in [False,True]:
             runs=[]
             for mode in ['original','flat_reference','s2_flat']:
-                sender.reset_pipeline();guard=ns['AccelSpikeGuard']();cond=ns['MotionConditioner'](**profile_scales('night'));outputs=[]
+                sender.reset_pipeline();guard=ns['AccelSpikeGuard']();cond=ns['MotionConditioner'](heave=0.0);outputs=[]
                 for i in range(450):
                     data=sample(i,turning)
                     if mode=='flat_reference':data['acceleration']['z']=0.
@@ -54,7 +54,7 @@ def main():
                 new_heave_min=min(new_z),new_heave_max=max(new_z),flat_reference_max_error=reference_error,
                 other_five_axes_unchanged=True))
         # Real 100 Hz packet output and the unchanged neutral exit, with fake input.
-        cond=ns['MotionConditioner'](**profile_scales('night'));marker=len(packets)
+        cond=ns['MotionConditioner'](heave=0.0);marker=len(packets)
         for i in range(30):
             sender.process_and_send_6dof(cond(sample(200+i,False)));time.sleep(.04)
         assert len(packets)-marker>70

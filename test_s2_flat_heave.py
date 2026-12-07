@@ -14,11 +14,11 @@ def conditioner():
 
 
 class FlatHeaveTests(unittest.TestCase):
-    def test_s2_removes_both_directions_of_vertical_input(self):
+    def test_s2_keeps_vertical_input_for_road_feel_conditioner(self):
         cond=conditioner()
         for z in [0.,.1,-.1,2.,-2.,5.,-5.,0.]:
             data=dict(acceleration=dict(x=1.,y=2.,z=z),rotation=dict(yaw=0.,roll=.1,pitch=-.2),speed_kmh=35.)
-            self.assertEqual(cond(data)['acceleration']['z'],0.)
+            self.assertEqual(cond(data)['acceleration']['z'],z)
 
     def test_s2_preserves_other_inputs_through_turns_and_stops(self):
         cond=conditioner()
@@ -34,7 +34,7 @@ class FlatHeaveTests(unittest.TestCase):
     def test_s1_approved_values_unchanged(self):
         self.assertEqual(PROFILE_SCALES['congestion'],dict(surge=.6,sway=.8,heave=.7,roll=.5,roll_tau=.4,
                           pitch_down=.025,pitch_up=0.,pitch_deadband=.5,pitch_tau=1.5))
-        self.assertEqual(PROFILE_SCALES['night'],dict(heave=0.))
+        self.assertEqual(PROFILE_SCALES['night'],dict(heave=1.))
         self.assertIsNone(profile_scales('fog'))
         self.assertIsNone(profile_scales('cargo'))
 
@@ -110,7 +110,59 @@ class FlatRoadTests(unittest.TestCase):
         self.assertIsInstance(calls[3],S2FlatRoad);self.assertIsNot(calls[0],calls[3])
         with patch.dict('os.environ',{'HONGIK_MOTION_PROFILE_SCALES':'0'}):
             link.attach(None,SimpleNamespace(id=1),'night')
-        self.assertIsNone(calls[-1]);self.assertFalse(link.status['s2_flat_road']['enabled'])
+        self.assertIsNone(calls[-1]);self.assertFalse(link.status['s2_road_feel']['enabled'])
+
+
+class RoadFeelTests(unittest.TestCase):
+    def sample(self,t=0.,z=0.,roll=0.):
+        return dict(sim_time=t,acceleration=dict(x=1.,y=-.6,z=z),
+                    rotation=dict(yaw=0.,roll=roll,pitch=-3.))
+
+    def test_sustained_horizontal_gain_is_ten_percent(self):
+        from s2_road_feel import S2RoadFeel
+        cond=S2RoadFeel()
+        for i in range(150):out=cond(self.sample(i*.04))
+        self.assertAlmostEqual(out['acceleration']['x'],1.1,places=6)
+        self.assertAlmostEqual(out['acceleration']['y'],-.66,places=6)
+
+    def test_road_input_returns_at_seventy_five_percent_both_signs(self):
+        from s2_road_feel import S2RoadFeel
+        for sign in (-1,1):
+            cond=S2RoadFeel()
+            for i in range(150):out=cond(self.sample(i*.04,sign*2.,sign*3.))
+            self.assertAlmostEqual(out['acceleration']['z']-9.81,sign*1.5,places=6)
+            self.assertAlmostEqual(out['rotation']['roll'],sign*2.25,places=6)
+            self.assertEqual(out['rotation']['pitch_cue'],0.)
+
+    def test_weak_road_ripple_is_nonzero_and_smaller_than_raw(self):
+        from s2_road_feel import S2RoadFeel
+        cond=S2RoadFeel();out=[]
+        for i in range(150):
+            value=.2*math.sin(2*math.pi*2*i*.04)
+            out.append(cond(self.sample(i*.04,value))['acceleration']['z']-9.81)
+        self.assertGreater(max(out),.05);self.assertLess(max(out),.15)
+        self.assertLess(min(out),-.05)
+
+    def test_calm_preset_stays_available_and_unmodified(self):
+        from s2_flat_road import S2FlatRoad
+        cond=S2FlatRoad();out=cond(self.sample(z=3.,roll=4.))
+        self.assertEqual(out['acceleration']['z'],9.81)
+        self.assertEqual(out['rotation']['roll'],0.)
+        self.assertEqual(cond.ACCEL_TAU,.35)
+
+    def test_new_filter_is_faster_but_does_not_pass_a_bump_unfiltered(self):
+        from s2_flat_road import S2FlatRoad
+        from s2_road_feel import S2RoadFeel
+        soft=S2FlatRoad()(self.sample())['acceleration']['x']
+        new=S2RoadFeel()(self.sample())['acceleration']['x']
+        self.assertGreater(new,soft);self.assertLess(new,.3)
+
+    def test_data_is_not_mutated_and_new_trial_starts_clean(self):
+        from s2_road_feel import S2RoadFeel
+        d=self.sample(z=1.,roll=2.);saved=copy.deepcopy(d)
+        cond=S2RoadFeel();first=cond(d);cond(self.sample(.04,2.,3.))
+        self.assertEqual(d,saved)
+        self.assertEqual(S2RoadFeel()(d),first)
 
 
 if __name__=='__main__':unittest.main()

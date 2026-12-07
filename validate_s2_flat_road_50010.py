@@ -44,7 +44,7 @@ def main():
         for updated in (False,True):
             for bumps in (False,True):
                 sender.reset_pipeline();guard=ns['AccelSpikeGuard']()
-                cond=ns['MotionConditioner'](**profile_scales('night'));flat=S2FlatRoad();outputs=[]
+                cond=ns['MotionConditioner'](heave=0.0);flat=S2FlatRoad();outputs=[]
                 for i in range(450):
                     data=sample(i,bumps);data['acceleration']=guard(data['acceleration']);data=cond(data)
                     if updated:data=flat(data)

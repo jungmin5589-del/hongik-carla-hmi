@@ -71,7 +71,7 @@ class SpikeGuardTests(unittest.TestCase):
         from motion_link import profile_scales
         old=os.environ.pop('HONGIK_MOTION_PROFILE_SCALES',None)
         try:
-            self.assertIsNotNone(profile_scales('congestion'));self.assertEqual(profile_scales('night'),{'heave':0.0});self.assertIsNone(profile_scales('cargo'))
+            self.assertIsNotNone(profile_scales('congestion'));self.assertEqual(profile_scales('night'),{'heave':1.0});self.assertIsNone(profile_scales('cargo'))
             os.environ['HONGIK_MOTION_PROFILE_SCALES']='0';self.assertIsNone(profile_scales('congestion'))
         finally:
             os.environ.pop('HONGIK_MOTION_PROFILE_SCALES',None)

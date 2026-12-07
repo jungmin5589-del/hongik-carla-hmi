@@ -8,7 +8,7 @@ scenario is torn down or fails. Not a substitute for the rig's own neutral/e-sto
 import os,sys
 from pathlib import Path
 from s1_motion_envelope import S1SurgeEnvelope
-from s2_flat_road import S2FlatRoad
+from s2_road_feel import S2RoadFeel
 
 ROOT=Path(__file__).resolve().parent
 
@@ -43,9 +43,8 @@ def spike_guard_enabled(profile):
 # x 0.025 becomes a nose-down pitch (peak ~-0.07 of the 0.1 limit). Uphill stays 0 (pitch_up).
 PROFILE_SCALES={'congestion':dict(surge=.6,sway=.8,heave=.7,roll=.5,roll_tau=.4,
                                   pitch_down=.025,pitch_up=0.,pitch_deadband=.5,pitch_tau=1.5),
-                # First-stage S2 vertical rejection. S2FlatRoad below also removes
-                # tilt/Heave offset and smooths horizontal bump impulses.
-                'night':dict(heave=0.0)}
+                # Preserve guarded vertical data for S2RoadFeel's reduced road cue.
+                'night':dict(heave=1.0)}
 PITCH_KEYS=('pitch_down','pitch_up','pitch_deadband','pitch_tau')
 
 def off(name,default='1'):return os.environ.get(name,default).strip().lower() in ('0','off','false')
@@ -90,7 +89,7 @@ class MotionLink:
         if 'spike_guard' in params:options['spike_guard']=spike_guard_enabled(profile)
         if 'scales' in params:options['scales']=profile_scales(profile)
         self.status['s1_surge_envelope'] = dict(enabled=False)
-        self.status['s2_flat_road'] = dict(enabled=False)
+        self.status['s2_road_feel'] = dict(enabled=False)
         if profile == 'congestion' and not practice and drive_clock is not None:
             if 'sample_transform' not in params:
                 raise RuntimeError('S1 motion requires the updated collector sample_transform hook')
@@ -99,10 +98,10 @@ class MotionLink:
             self.status['s1_surge_envelope'] = envelope.status
         if profile == 'night' and not off('HONGIK_MOTION_PROFILE_SCALES'):
             if 'sample_transform' not in params:
-                raise RuntimeError('S2 flat-road motion requires the updated collector sample_transform hook')
-            flat_road = S2FlatRoad()
-            options['sample_transform'] = flat_road
-            self.status['s2_flat_road'] = flat_road.status
+                raise RuntimeError('S2 road-feel motion requires the updated collector sample_transform hook')
+            road_feel = S2RoadFeel()
+            options['sample_transform'] = road_feel
+            self.status['s2_road_feel'] = road_feel.status
         self.collector.run_collector(world,ego,background=True,**options)
         self.status.update(attached=True,profile=profile,spike_guard=options.get('spike_guard',False),
                            motion_scales=options.get('scales'))
