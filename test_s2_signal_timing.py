@@ -10,6 +10,10 @@ class Light:
         self.green=green
         self.writes=[]
         self.fail=fail
+        self.group=[self]
+
+    def get_group_traffic_lights(self):
+        return self.group
 
     def get_green_time(self):
         return self.green
@@ -80,6 +84,40 @@ class SignalTimingTests(unittest.TestCase):
                if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute)}
         self.assertTrue('set_green_time' in attrs)
         self.assertFalse(attrs & {'set_state','freeze','reset_group','set_red_time','set_yellow_time'})
+
+
+    def test_cross_green_shortened_but_unrelated_light_untouched(self):
+        own=Light(1);cross=Light(2);unrelated=Light(3)
+        own.group=[own,cross]
+        timing=self.manager(own,own);timing.apply()
+        self.assertEqual(own.green,60.)
+        self.assertEqual(cross.green,3.)
+        self.assertEqual(unrelated.writes,[])
+        timing.restore()
+        self.assertEqual((own.green,cross.green),(10.,10.))
+
+    def test_route_priority_when_groups_overlap(self):
+        a,b,c=Light(1),Light(2),Light(3)
+        a.group=b.group=[a,b,c]
+        timing=self.manager(a,b);timing.apply()
+        self.assertEqual((a.green,b.green,c.green),(60.,60.,3.))
+        self.assertEqual(c.writes,[3.])
+
+    def test_shorter_cross_green_not_lengthened(self):
+        own,cross=Light(1),Light(2,2.)
+        own.group=[own,cross]
+        timing=self.manager(own);timing.apply()
+        self.assertEqual(cross.writes,[])
+
+    def test_cross_failure_restores_route_as_well(self):
+        own,cross=Light(1),Light(2,fail=True)
+        own.group=[own,cross]
+        timing=self.manager(own)
+        with self.assertRaises(RuntimeError):timing.apply()
+        self.assertEqual(own.green,10.)
+        cross.fail=False
+        self.assertEqual(timing.restore(),[])
+        self.assertEqual(cross.green,10.)
 
     def test_integration_night_only_and_neutral_before_restoration(self):
         source=Path(__file__).with_name('native_carla.py').read_text(encoding='utf-8')

@@ -91,14 +91,31 @@ class RegroupTests(unittest.TestCase):
         self.assertTrue(self.flow.clear_segment(d['goal_s']))
         self.assertGreaterEqual(d['goal_s']-110.,9.*9./5.+9.*.75+4.)
 
-    def test_wait_is_held_until_ego_catches_up_and_then_released(self):
+    def test_rolls_instead_of_holding_until_ego_catches_up(self):
         d=self.flow.update(110.,70.,9.,0.,4.,1.,self.red)
         goal=d['goal_s']
         held=self.flow.update(goal,70.,0.,0.,4.,1.,self.red)
-        self.assertTrue(held['hold'])
+        self.assertFalse(held['hold'])
+        self.assertAlmostEqual(held['max_speed_mps'],8./3.6)
+        self.assertFalse(held['emergency'])
         released=self.flow.update(goal,goal-14.,0.,3.,4.,1.,None)
         self.assertFalse(released['active'])
         self.assertTrue(any(e=='lead_regroup_rejoined' for e,d in self.logs))
+
+
+    def test_far_beyond_slowdown_point_never_creates_a_virtual_stop(self):
+        self.flow.update(110.,70.,9.,0.,4.,1.,self.red)
+        for s in (160.,190.,240.,280.):
+            d=self.flow.update(s,70.,2.2,0.,4.,1.,self.red)
+            self.assertFalse(d['hold'])
+            self.assertFalse(d['emergency'])
+            self.assertGreaterEqual(d['max_speed_mps'],8./3.6)
+
+    def test_rolling_cap_cannot_override_real_stop_or_collision_limit(self):
+        self.flow.update(110.,70.,9.,0.,4.,1.,self.red)
+        d=self.flow.update(160.,70.,2.2,0.,4.,1.,self.red)
+        self.assertEqual(cap_command(0.,True,d),(0.,True))
+        self.assertEqual(cap_command(0.,False,d),(0.,False))
 
     def test_no_regroup_for_ordinary_gap_or_non_signal_separation(self):
         self.assertFalse(self.flow.update(40.,20.,10.,8.,4.,1.,self.red)['active'])

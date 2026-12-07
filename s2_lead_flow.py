@@ -1,9 +1,12 @@
-"""Scripted lead mistakes, with physical regrouping after a signal separates cars."""
+"""Scripted lead mistakes, with rolling regrouping after a signal separates cars."""
 import math
 import random
 from bisect import bisect_right
 from ego_traffic_signals import signal_limit, STOP_BUFFER_M, COMFORT_DECEL
 from native_alignment import route_gap
+
+REGROUP_CRAWL_MPS = 8. / 3.6
+REGROUP_REJOIN_MAX_MPS = 15. / 3.6
 
 
 def configure_signal_behavior(controller, seed, log, regroup=None):
@@ -74,7 +77,7 @@ class LeadRegroup:
         if not self.waiting and blocked and gap>max(25.,desired_gap+6.):
             self.goal_s=self.choose_goal(lead_s,lead_speed)
             if self.goal_s is not None:
-                self.log('lead_regroup_planned',gap_m=round(gap,3),goal_s=round(self.goal_s,3))
+                self.log('lead_regroup_planned',gap_m=round(gap,3),goal_s=round(self.goal_s,3),mode='rolling',crawl_kph=8.)
                 self.unavailable=False
             elif not self.unavailable:
                 self.log('lead_regroup_unavailable',reason='no_clear_straight_outside_junction')
@@ -82,7 +85,12 @@ class LeadRegroup:
         if self.waiting:
             distance=self.goal_s-lead_s+STOP_BUFFER_M
             command=signal_limit('Red',max(0.,distance),lead_speed)
+            # This is a slow-down point, not a virtual red stop. Actual signals
+            # and following/collision limits are still combined separately.
+            cruise=REGROUP_CRAWL_MPS if blocked else min(
+                REGROUP_REJOIN_MAX_MPS,max(REGROUP_CRAWL_MPS,ego_speed*.6))
+            cap=max(cruise,command['max_speed_mps'])
             result.update(active=True,goal_s=round(self.goal_s,3),
-                          max_speed_mps=command['max_speed_mps'],emergency=command['emergency'],
-                          hold=command['hold'],action='waiting' if command['hold'] else 'regrouping')
+                          max_speed_mps=cap,emergency=False,hold=False,
+                          action='rolling_rejoin' if not blocked else 'rolling_regroup')
         return result
