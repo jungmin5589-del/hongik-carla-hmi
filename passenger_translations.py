@@ -334,7 +334,58 @@ AI 요청을 사용할 수 없는 회차예요.|AI requests are unavailable for 
 회차 종료 · 실험 진행으로|End drive · return to setup|结束本轮 · 返回实验设置
 요청 중단|Stop request|中止请求
 선택 취소|Cancel choice|取消选择
-선택|Select|选择'''
+선택|Select|选择
+감사합니다.|Thank you.|谢谢。
+잠시 기다려 주세요.|Please wait a moment.|请稍候。
+말로 대답해 주세요|Please answer aloud|请口头回答
+마지막 설문|Final questionnaire|最终问卷
+테스트 응답입니다.|This is a test response.|这是一条测试回答。
+아니오|No|否
+완료, 설문 제출 후 다음 회차|Finished. Submit the survey before the next trial.|本轮结束。请先提交问卷。
+요청을 준비했어요.|Your request is ready.|请求已准备好。
+곧 실행할 요청|Request about to start|即将执行的请求
+초 뒤에 실행해요|seconds until it starts|秒后执行
+정차할 공간을 확인한 뒤 서서히 멈춰요|The vehicle will find a place and gradually come to a stop|车辆会先确认停车地点，然后缓慢停下
+방금 주행에서 무슨 일이 있었는지 말씀해 주세요.|Please tell us what happened on that drive.|请说说刚才行驶中发生了什么。
+방금 주행하는 동안 얼마나 불안하셨나요?|How anxious did you feel on that drive?|刚才行驶时，您有多不安？
+방금 주행하는 동안 얼마나 답답하셨나요?|How frustrated did you feel on that drive?|刚才行驶时，您有多烦躁？
+주행 중에 차한테 무언가 하고 싶었던 순간이 있었나요?|Was there a moment when you wanted the car to do something?|行驶中有没有哪个时刻，您想让车做点什么？
+그게 언제였나요?|When was that?|那是什么时候？
+차의 주행에 얼마나 끼어들고 싶으셨나요?|How much did you want to intervene in the driving?|您有多想介入车辆的行驶？
+할 수 있었다면 차한테 뭐라고 하셨을 것 같나요?|What would you have said to the car if you could?|如果可以，您会对车说什么？
+주행 중에 AI 알림을 보셨나요?|Did you see the AI alert while driving?|行驶中您看到 AI 提示了吗？
+알림을 언제 보셨나요?|When did you see the alert?|您是什么时候看到提示的？
+알림을 누르지 않으신 이유가 무엇인가요?|Why didn’t you tap the alert?|您为什么没有点击提示？
+설명만 보시고 더 진행하지 않으신 이유가 무엇인가요?|Why did you stop after reading the explanation?|为什么看完说明后没有继续操作？
+그 대응을 고르신 이유가 무엇인가요?|Why did you choose that response?|您为什么选择了这种应对方式？
+고르신 대응이 원래 하고 싶던 것과 얼마나 비슷했나요?|How close was the response you chose to what you originally wanted?|您选的应对方式与您原先想做的有多相似？
+누르기 전에 어떤 일이 일어날 거라고 예상하셨나요?|Before you tapped, what did you expect to happen?|点击之前，您预期会发生什么？
+상황을 내가 통제할 수 있다고 얼마나 느끼셨나요?|How much control did you feel you had over the situation?|您觉得自己在多大程度上能够掌控局面？
+주행 중 상황을 얼마나 이해하실 수 있었나요?|How well did you understand the situation during the drive?|行驶中您对当时的情况理解到什么程度？
+AI가 없던 주행과 비교하면 어떠셨나요?|How did it compare with the drive without AI?|和没有 AI 的那轮行驶相比，您感觉如何？
+전혀 불안하지 않았음|Not anxious at all|完全不安的感觉都没有
+매우 불안했음|Very anxious|非常不安
+전혀 답답하지 않았음|Not frustrated at all|完全不烦躁
+매우 답답했음|Very frustrated|非常烦躁
+전혀 끼어들고 싶지 않았음|Did not want to intervene at all|完全不想介入
+매우 끼어들고 싶었음|Very much wanted to intervene|非常想介入
+전혀 비슷하지 않음|Not similar at all|完全不相似
+매우 비슷함|Very similar|非常相似
+전혀 통제할 수 없다고 느꼈음|Felt no control at all|感觉完全无法掌控
+충분히 통제할 수 있다고 느꼈음|Felt sufficiently in control|感觉能够充分掌控
+전혀 이해하지 못했음|Did not understand at all|完全没理解
+완전히 이해했음|Understood completely|完全理解
+전혀 그렇지 않다|Strongly disagree|完全不同意
+매우 그렇다|Strongly agree|完全同意
+UI를 통해 현재 차량이 처한 상황을 쉽게 이해할 수 있었다.|The interface made it easy to understand the vehicle’s situation.|通过界面，我很容易理解车辆当时所处的情况。
+차량의 판단 이유와 대응 계획에 대한 정보가 충분했다.|There was enough information about the vehicle’s reasoning and response plan.|关于车辆判断的理由和应对计划，所提供的信息很充分。
+차량이 어떤 행동을 취하고 있는지 명확하게 알 수 있었다.|I could clearly tell what the vehicle was doing.|我能清楚地知道车辆正在采取什么行动。
+제공된 정보를 바탕으로 적절한 대응을 쉽게 선택할 수 있었다.|I could easily choose an appropriate response based on the information provided.|根据所提供的信息，我能轻松选择合适的应对方式。
+차량의 대응 과정에 내가 관여하고 있다는 느낌을 받았다.|I felt involved in how the vehicle responded.|我感觉自己参与了车辆的应对过程。
+UI를 사용한 후 상황에 대한 불안감이 감소했다.|I felt less anxious about the situation after using the interface.|使用界面后，我对当时情况的不安减轻了。
+해당 UI를 사용할 때 자율주행 차량의 판단과 대응을 신뢰할 수 있었다.|While using the interface, I could trust the autonomous vehicle’s judgment and response.|使用该界面时，我能信任自动驾驶车辆的判断和应对。
+전반적으로 해당 UI의 사용 경험에 만족했다.|Overall, I was satisfied with my experience of the interface.|总体而言，我对使用该界面的体验感到满意。
+예시 문장 중에 내가 원하던 게 있었다.|One of the example phrases matched what I wanted.|示例语句中有符合我意愿的选项。'''
 
 def strings(language):
     column = {'en': 1, 'zh': 2}[language]

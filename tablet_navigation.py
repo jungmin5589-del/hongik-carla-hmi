@@ -18,7 +18,7 @@ STATIC = {'/touch-hangul.js','/touch-pinyin.js','/touch-keyboard.js','/cockpit.c
  '/city-study.js','/city-study.css','/pedestrian-ui.js','/participant-setup.js','/feedback-voice.js','/experiment-ui.js','/survey-ui.js'}
 JSON_GET = {'/api/state','/api/atlas','/api/library','/api/language/en','/state',
  '/api/footsteps','/api/mechanical-audio','/api/recorded-cabin','/api/cabin-audio',
- '/api/participant/current','/api/research-voice','/api/language/zh','/api/stt/status','/api/survey'}
+ '/api/participant/current','/api/research-voice','/api/language/zh','/api/stt/status','/api/survey','/api/experiment/interview-question'}
 SOUNDS = re.compile(r'^/api/(?:narration/audio|english-audio|chinese-audio|research-audio)/[a-z_]+\.wav$')
 MEDIA = re.compile(r'^/media/[a-zA-Z0-9_-]+$')
 
@@ -110,6 +110,12 @@ def serve(h, gateway, head=False):
             if session!=gateway.state().get('session') or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}',key):
                 raise ValueError('이전 주행의 요청입니다. 내비를 새로 열어 주세요.')
             target=path+'?'+urlencode({'session':session,'id':key})
+        elif path=='/api/survey' and parse_qs(parsed.query).get('scope')==['final']:
+            target=path+'?scope=final'
+        elif path=='/api/experiment/interview-question':
+            sid=parse_qs(parsed.query).get('session_id',[''])[0]
+            if sid!=gateway.state().get('session'):raise ValueError('현재 주행에서 다시 요청해 주세요.')
+            target=path+'?'+urlencode({'session_id':sid})
         elif path=='/api/research-voice':
             lang=parse_qs(parsed.query).get('lang',['ko'])[0]
             target=path+'?'+urlencode({'lang':lang if lang in ('ko','en','zh') else 'ko'})
@@ -141,19 +147,24 @@ def serve(h, gateway, head=False):
 
 
 def post(h,gateway,body):
-    path=urlparse(h.path).path
+    parsed=urlparse(h.path);path=parsed.path
     if path not in ('/api/command','/control','/api/select','/api/participant','/api/experiment/request','/api/stt/transcribe','/api/survey','/api/emergency/end','/api/ux-events'):return False
     if not authenticated(h,gateway):h.fail('전체 내비 연결이 필요합니다.',401);return True
     try:
         if path=='/api/command':h.send(gateway.queue_command(body,source='hongik_tablet'));return True
         state=gateway.state()
-        if path=='/api/ux-events':
+        target=path
+        if path=='/api/survey' and parse_qs(parsed.query).get('scope')==['final']:
+            if not isinstance(body.get('session_id'),str) or not re.fullmatch(r'[a-f0-9]{32}',body['session_id']):
+                raise ValueError('마지막 설문을 다시 열어 주세요.')
+            target=path+'?scope=final';clean=body
+        elif path=='/api/ux-events':
             clean=body  # Backend accepts a known completed trial's late telemetry only.
         elif path in ('/api/survey','/api/emergency/end'):
             if body.get('session_id')!=state.get('session'):raise ValueError('현재 주행에서 다시 요청해 주세요.')
             clean=body
         elif path=='/api/experiment/request':
-            if set(body)-{'session_id','text','source','execute'} or body.get('session_id')!=state.get('session'):
+            if set(body)-{'session_id','text','source','execute','confirmation_token','cancel'} or body.get('session_id')!=state.get('session'):
                 raise ValueError('현재 주행에서 다시 요청해 주세요.')
             clean=body
         elif path=='/api/stt/transcribe':
@@ -180,7 +191,7 @@ def post(h,gateway,body):
             if state.get('connected') and state.get('elapsed_s',0)>0 and not state.get('completed'):
                 raise ValueError('현재 주행이 끝난 뒤 다음 상황을 선택해 주세요.')
             clean=body
-        with backend(path,body=clean) as response:h.send(json.load(response))
+        with backend(target,body=clean) as response:h.send(json.load(response))
     except urllib.error.HTTPError as error:
         try:message=json.load(error).get('error')
         except (ValueError,AttributeError):message=None

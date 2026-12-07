@@ -32,6 +32,24 @@ class TabletTests(unittest.TestCase):
             self.assertEqual(self.client.post(self.url+'/api/ux-events',json=body).status_code,200)
             forward.assert_called_once_with('/api/ux-events',body=body)
 
+    def test_final_survey_and_operator_prompt_forward_only_for_paired_tablets(self):
+        final = '/api/survey?scope=final'
+        prompt = '/api/experiment/interview-question?session_id=s1'
+        with patch('tablet_navigation.backend',return_value=Response()) as forward:
+            self.assertNotEqual(self.client.get(self.url+final).status_code,200)
+            forward.assert_not_called()
+            self.grant()
+            self.assertEqual(self.client.get(self.url+final).status_code,200)
+            forward.assert_called_with(final)
+            self.assertEqual(self.client.get(self.url+prompt).status_code,200)
+            forward.assert_called_with(prompt)
+            self.assertNotEqual(self.client.get(self.url+prompt.replace('s1','stale')).status_code,200)
+            draft={'session_id':'a'*32,'answers':{'F1':'7'},'submit':False}
+            self.assertEqual(self.client.post(self.url+final,json=draft).status_code,200)
+            forward.assert_called_with(final,body=draft)
+            self.assertEqual(self.client.post(self.url+'/api/survey',json=draft).status_code,400)
+            self.assertNotEqual(self.client.post(self.url+prompt,json={'action':'show'}).status_code,200)
+
     def test_recorded_cabin_mp3_keeps_pairing_and_byte_ranges(self):
         import io
         class AudioResponse(Response):
@@ -128,6 +146,11 @@ class TabletTests(unittest.TestCase):
         with patch('tablet_navigation.backend',return_value=Response()) as forward:
             self.assertEqual(self.client.post(self.url+'/api/experiment/request',json=body).status_code,200)
             forward.assert_called_with('/api/experiment/request',body=body)
+            for operation in ('execute','cancel'):
+                confirmed=dict(body,confirmation_token='token')
+                confirmed[operation]=True
+                self.assertEqual(self.client.post(self.url+'/api/experiment/request',json=confirmed).status_code,200)
+                forward.assert_called_with('/api/experiment/request',body=confirmed)
             forward.reset_mock()
             self.assertEqual(self.client.post(self.url+'/api/experiment/request',json=dict(body,session_id='old')).status_code,400)
             forward.assert_not_called()
