@@ -34,18 +34,22 @@ class CachedFrame:
         self.decodes = self.scales = 0
 
     def surface(self, jpeg, viewport):
-        if jpeg is not None and jpeg is not self.jpeg and jpeg != self.jpeg:
+        changed = jpeg is not None and jpeg is not self.jpeg and jpeg != self.jpeg
+        if changed:
             self.frame = pygame.image.load(io.BytesIO(jpeg)).convert()
             self.jpeg = jpeg
-            self.scaled = None
             self.decodes += 1
         if self.frame is None:
             return None
         ratio = min(viewport[0] / self.frame.get_width(), viewport[1] / self.frame.get_height())
         size = (round(self.frame.get_width() * ratio), round(self.frame.get_height() * ratio))
-        if self.scaled is None or self.scaled_size != size:
-            # Keep the same scaling algorithm and pixels as the original display.
-            self.scaled = pygame.transform.smoothscale(self.frame, size)
+        if changed or self.scaled is None or self.scaled_size != size:
+            if size == self.frame.get_size():
+                self.scaled = self.frame
+            elif self.scaled is not None and self.scaled_size == size:
+                pygame.transform.smoothscale(self.frame, size, self.scaled)
+            else:
+                self.scaled = pygame.transform.smoothscale(self.frame, size)
             self.scaled_size = size
             self.scales += 1
         return self.scaled

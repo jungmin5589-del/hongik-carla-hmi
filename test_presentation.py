@@ -37,14 +37,28 @@ class PresentationTests(unittest.TestCase):
         self.assertEqual((cache.decodes,cache.scales),(1,1))
     def test_new_image_and_resize_invalidate_only_the_required_cache(self):
         cache=CachedFrame();a=jpeg((12,75,121));b=jpeg((99,177,29))
-        first=pygame.image.tobytes(cache.surface(a,(640,360)),'RGB')
+        destination=cache.surface(a,(640,360))
+        first=pygame.image.tobytes(destination,'RGB')
         second=cache.surface(b,(640,360))
+        self.assertIs(second,destination)
         self.assertNotEqual(first,pygame.image.tobytes(second,'RGB'))
         resized=cache.surface(b,(800,600))
         self.assertEqual(resized.get_size(),(800,450))
         expected=pygame.transform.smoothscale(pygame.image.load(io.BytesIO(b)).convert(),(800,450))
         self.assertEqual(pygame.image.tobytes(resized,'RGB'),pygame.image.tobytes(expected,'RGB'))
         self.assertEqual((cache.decodes,cache.scales),(2,3))
+    def test_parallel_views_preserve_pixels_across_frames_and_resizes(self):
+        from concurrent.futures import ThreadPoolExecutor
+        caches=[CachedFrame() for _ in range(3)]
+        with ThreadPoolExecutor(max_workers=3) as workers:
+            for width in (640,640,800):
+                images=[jpeg((width%255,30+i*40,120)) for i in range(3)]
+                size=(width,width*9//16)
+                tasks=[workers.submit(cache.surface,data,size) for cache,data in zip(caches,images)]
+                for task,data in zip(tasks,images):
+                    expected=pygame.transform.smoothscale(pygame.image.load(io.BytesIO(data)).convert(),size)
+                    self.assertEqual(pygame.image.tobytes(task.result(),'RGB'),pygame.image.tobytes(expected,'RGB'))
+
     def test_stream_delivers_frames_and_rejects_truncated_data(self):
         data=jpeg((12,75,121))
         part=b'--frame\r\nContent-Type: image/jpeg\r\nContent-Length: '+str(len(data)).encode()+b'\r\n\r\n'+data+b'\r\n'

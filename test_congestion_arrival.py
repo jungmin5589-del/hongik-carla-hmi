@@ -30,13 +30,13 @@ class ArrivalTests(unittest.TestCase):
         rows=fleet()
         for p in arrival_plan(rows,100.,50.):p['item'].update(staged_intro=False,s=p['s']+35.)
         self.assertFalse(traffic_readiness(rows,100.,59.9)['ready'])
-        self.assertTrue(traffic_readiness(rows,100.,78.)['ready'])
+        self.assertTrue(traffic_readiness(rows,100.,108.)['ready'])
         for row in rows:
             if row['formation_lane']==2:row['s']-=300.
-        self.assertFalse(traffic_readiness(rows,100.,78.)['ready'])
+        self.assertFalse(traffic_readiness(rows,100.,108.)['ready'])
         for row in rows:
             row['s']=110.;row['recycle_until_frame']=25
-        self.assertFalse(traffic_readiness(rows,100.,78.,frame=24)['ready'])
+        self.assertFalse(traffic_readiness(rows,100.,108.,frame=24)['ready'])
 
     def test_hidden_pool_is_not_part_of_departure_alignment(self):
         tr=SimpleNamespace(location=SimpleNamespace(x=0.,y=0.),rotation=SimpleNamespace(yaw=0.))
@@ -51,11 +51,11 @@ class ArrivalTests(unittest.TestCase):
         for p in arrival_plan(rows,100.,50.):p['item'].update(staged_intro=False,s=p['s']+35.)
         fast=[r for r in rows if r['role']=='fast']
         for r in fast:r['s']=165.
-        state=traffic_readiness(rows,100.,80.)
+        state=traffic_readiness(rows,100.,110.)
         self.assertGreaterEqual(state['left_fast_count'],2)
         self.assertFalse(state['ready'])
         fast[0]['s']=110.;fast[1]['s']=85.
-        self.assertTrue(traffic_readiness(rows,100.,80.)['ready'])
+        self.assertTrue(traffic_readiness(rows,100.,110.)['ready'])
 
 
 if __name__=='__main__':unittest.main()

@@ -1,5 +1,6 @@
 /* Add a language layer to the existing cockpit. No simulation state is changed. */
 (()=>{'use strict';
+ const setupSelect=document.getElementById('passenger-language');
  const query=new URLSearchParams(location.search),originalFetch=window.fetch.bind(window);
  let stored='ko';try{stored=localStorage.getItem('hongik-language')||'ko'}catch{}
  let lang=['ko','en','zh'].includes(query.get('lang'))?query.get('lang'):['en','zh'].includes(stored)?stored:'ko';
@@ -9,8 +10,22 @@
  function t(input){
   if(lang==='ko'||typeof input!=='string'||!hasKorean(input))return input;
   if(pack.strings[input])return pack.strings[input];
+  const normalized=input.replace(/\s+/g,' ').trim();if(pack.strings[normalized])return pack.strings[normalized];
   const trimmed=input.trim();if(pack.strings[trimmed])return input.replace(trimmed,pack.strings[trimmed]);
   let m;
+  if((m=input.match(/^연습[\s,]*(\d+)분(?: (준비 중))?$/)))return lang==='zh'?'练习 · '+m[1]+'分钟'+(m[2]?' · 准备中':''):'Practice · '+m[1]+' min'+(m[2]?' · Preparing':'');
+  if((m=input.match(/^주행 중 (\d+)분 (\d+)초$/)))return lang==='zh'?'行驶中 '+m[1]+'分 '+m[2]+'秒':'Driving '+m[1]+'m '+m[2]+'s';
+  if((m=input.match(/^코드 유효 시간 (\d+)초 · 만료 시 자동 갱신$/)))return lang==='zh'?'连接码剩余 '+m[1]+' 秒 · 到期自动更新':'Code expires in '+m[1]+' s · renews automatically';
+
+  if((m=input.match(/^약 (\d+)분$/)))return lang==='zh'?`约 ${m[1]} 分钟`:`About ${m[1]} min`;
+  if((m=input.match(/^남은 시간 약 (\d+)분$/)))return lang==='zh'?`剩余约 ${m[1]} 分钟`:`About ${m[1]} min remaining`;
+  if((m=input.match(/^(\d{2}:\d{2}) 도착$/)))return lang==='zh'?`预计 ${m[1]} 到达`:`Arrival at ${m[1]}`;
+  if((m=input.match(/^(.+) 실행, 주변 반응 확인 중 (\d+)초$/)))return lang==='zh'?`${t(m[1])}已执行，观察周围反应中，剩余 ${m[2]} 秒`:`${t(m[1])} executed; observing nearby traffic for ${m[2]} s`;
+
+  if((m=input.match(/^실내 온도를 (\d+)도로 설정(할까요\?|했어요\.)$/))){
+   const ask=m[2].endsWith('?');
+   return lang==='zh'?(ask?`将车内温度设为 ${m[1]}° 吗？`:`车内温度已设为 ${m[1]}°。`):(ask?`Set the cabin to ${m[1]}°?`:`Cabin temperature set to ${m[1]}°.`);
+  }
   if(lang==='zh'){
    if((m=input.match(/^현재 속도 ([\d.]+) km\/h(?: · 앞차 간격 약 ([\d.]+) m)?$/)))return `当前速度 ${m[1]} km/h`+(m[2]?` · 前车距离约 ${m[2]} 米`:'');
    if((m=input.match(/^감속해 앞차와 약 ([\d.]+)m 간격을 확보했어요\.$/)))return `已减速，与前车保持约 ${m[1]} 米距离。`;
@@ -43,12 +58,13 @@
   if(lang==='en')return (mobile?'/m/english-audio/':'/api/english-audio/')+encodeURIComponent(key)+'.wav';
   return koreanURL||'/api/narration/audio/'+key+'.wav';
  }
- const ready=lang!=='ko'?originalFetch((mobile?'/m/language/':'/api/language/')+lang,{cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error('Language pack unavailable');return r.json()}).then(p=>{pack=p;pieces=Object.entries(pack.strings).filter(([ko])=>ko.length>1).sort((a,b)=>b[0].length-a[0].length);return p}):Promise.resolve(pack);
- window.HongikLocale={get lang(){return lang},ready,t,audioURL,setLanguage(value){if(!['ko','en','zh'].includes(value))return;try{localStorage.setItem('hongik-language',value)}catch{}const url=new URL(location.href);url.searchParams.set('lang',value);location.assign(url);}};
+ let languageRequest=0;
+ let ready=lang!=='ko'?originalFetch((mobile?'/m/language/':'/api/language/')+lang,{cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error('Language pack unavailable');return r.json()}).then(p=>{if(languageRequest)return p;pack=p;pieces=Object.entries(pack.strings).filter(([ko])=>ko.length>1).sort((a,b)=>b[0].length-a[0].length);return p}):Promise.resolve(pack);
+ window.HongikLocale={get lang(){return lang},get ready(){return ready},t,audioURL,setLanguage(value){if(setupSelect)return changeSetupLanguage(value);if(!['ko','en','zh'].includes(value))return;try{localStorage.setItem('hongik-language',value)}catch{}const url=new URL(location.href);url.searchParams.set('lang',value);location.assign(url);}};
  function localize(value){
   if(Array.isArray(value))return value.map(localize);
   if(value&&typeof value==='object'){
-   const out={};for(const [key,item] of Object.entries(value))out[key]=localize(item);
+   const out={};for(const [key,item] of Object.entries(value))out[key]=key==='answers'?item:localize(item);
    // Only replace a prepared narration. A missing Korean URL never turns a
    // progress/result message into an unrelated arrival or scenario announcement.
    if(value.narration?.url){const key=value.narration.url.split('/').pop().replace(/\.wav$/,'');const voice=pack.voices[key];if(voice)out.narration={...voice,url:voice.cached?audioURL(key):null,language:lang};}
@@ -59,16 +75,61 @@
  window.fetch=async(input,init)=>{
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href);
   if(mobile&&url.origin===location.origin&&url.pathname==='/m/api/state'){url.searchParams.set('lang',lang);input=url;}
-  const response=await originalFetch(input,init);if(lang==='ko')return response;
+  const response=await originalFetch(input,init);if(setupSelect||lang==='ko')return response;
+  if(url.pathname.includes('/stt/jobs/'))return response;
   if(url.origin!==location.origin||!/^\/(?:m\/api|api|state|control)(?:\/|$)/.test(url.pathname)||url.pathname.startsWith('/api/language/')||url.pathname.startsWith('/api/participant')||!response.headers.get('content-type')?.includes('application/json'))return response;
   await ready;const translated=localize(await response.json()),headers=new Headers(response.headers);headers.delete('content-length');headers.delete('content-encoding');
   return new Response(JSON.stringify(translated),{status:response.status,statusText:response.statusText,headers});
  };
+ async function changeSetupLanguage(value){
+  if(!['ko','en','zh'].includes(value))return;
+  const request=++languageRequest;
+  const next=value==='ko'?Promise.resolve({strings:{},voices:{}}):originalFetch('/api/language/'+value,{cache:'no-store',signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error('Language unavailable');return r.json()});
+  const previous=ready;
+  ready=next.then(p=>{
+   if(request!==languageRequest)return;
+   pack=p;pieces=Object.entries(pack.strings).filter(([ko])=>ko.length>1).sort((a,b)=>b[0].length-a[0].length);
+   lang=value;document.documentElement.lang=lang;setupSelect.value=lang;
+   try{localStorage.setItem('hongik-language',lang)}catch{}
+   const url=new URL(location.href);url.searchParams.set('lang',lang);history.replaceState(null,'',url);
+   element(document.body);dispatchEvent(new Event('hongik-language-changed'));
+   document.title=lang==='zh'?'弘益 DRIVE · 实验设置':lang==='en'?'Hongik DRIVE · Experiment setup':'홍익 DRIVE, 실험 진행';
+   return p;
+  }).catch(error=>{if(request===languageRequest){ready=previous;setupSelect.value=lang;document.getElementById('status').textContent=lang==='zh'?'无法加载语言，请重试。':lang==='en'?'Language could not load. Please retry.':'언어를 불러오지 못했습니다. 다시 선택해 주세요.'}return previous});
+  return ready;
+ }
+ const originalTexts=new WeakMap(),originalAttributes=new WeakMap();
  const attributes=['aria-label','title','alt','placeholder'];
- function textNode(node){if(node.nodeType!==3||!hasKorean(node.data)||node.parentElement?.closest('script,style,code,textarea,#tracks,[data-no-translate]'))return;const next=t(node.data);if(next!==node.data)node.data=next;}
- function element(node){if(node.nodeType===3){textNode(node);return}if(node.nodeType!==1)return;for(const a of attributes){const v=node.getAttribute(a);if(v&&hasKorean(v)){const next=t(v);if(next!==v)node.setAttribute(a,next)}}const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);while(walker.nextNode())textNode(walker.currentNode);for(const e of node.querySelectorAll('[aria-label],[title],[alt],[placeholder]'))for(const a of attributes){const v=e.getAttribute(a);if(v&&hasKorean(v)){const next=t(v);if(next!==v)e.setAttribute(a,next);}}}
+ function textNode(node){
+  if(node.nodeType!==3||node.parentElement?.closest('script,style,code,textarea,#tracks,[data-no-translate]'))return;
+  const old=originalTexts.get(node),source=old&&old.output===node.data?old.source:node.data;
+  if(!hasKorean(source))return;
+  const next=t(source);originalTexts.set(node,{source,output:next});if(next!==node.data)node.data=next;
+ }
+ function translateAttribute(node,name){
+  if(node.closest('[data-no-translate]'))return;
+  const value=node.getAttribute(name);if(value===null)return;
+  let stored=originalAttributes.get(node);if(!stored){stored={};originalAttributes.set(node,stored)}
+  const old=stored[name],source=old&&old.output===value?old.source:value;
+  if(!hasKorean(source))return;
+  const next=t(source);stored[name]={source,output:next};if(next!==value)node.setAttribute(name,next);
+ }
+ function element(node){
+  if(node.nodeType===3){textNode(node);return}if(node.nodeType!==1)return;
+  for(const name of attributes)translateAttribute(node,name);
+  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);while(walker.nextNode())textNode(walker.currentNode);
+  for(const child of node.querySelectorAll('[aria-label],[title],[alt],[placeholder]'))for(const name of attributes)translateAttribute(child,name);
+ }
  function init(){
   document.documentElement.lang=lang;
+  if(setupSelect){
+   setupSelect.value=lang;setupSelect.onchange=()=>changeSetupLanguage(setupSelect.value);
+   ready.then(()=>{
+    element(document.body);document.title=t('홍익 DRIVE, 실험 진행');dispatchEvent(new Event('hongik-language-changed'));
+    new MutationObserver(records=>{for(const record of records){if(record.type==='characterData')textNode(record.target);else if(record.type==='attributes')translateAttribute(record.target,record.attributeName);else for(const node of record.addedNodes)element(node)}}).observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:attributes});
+   });
+   return;
+  }
   const compact=matchMedia('(max-width:700px)');
   const target=()=>(compact.matches&&document.querySelector('#settings-sheet'))||document.querySelector('.top-right')||document.querySelector('.shell>header')||document.querySelector('main')||document.body;
   const host=target();

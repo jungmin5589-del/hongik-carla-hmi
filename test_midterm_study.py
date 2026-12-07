@@ -84,6 +84,9 @@ class MidtermTests(unittest.TestCase):
         self.b=SimpleNamespace(scenario=self.sc,profile='night',presentation='midterm',condition='B',ego=None)
         self.sc.study.bind(self.b,'B');self.nav=NativeNavigation(self.b)
         self.sc.tick(self.sc.ONSET_SECONDS+1,True,35,24.)
+        # UI-action tests begin after the requested post-stimulus minute.
+        self.sc.tick(60.,True,35,24.)
+        self.assertTrue(self.sc.onset)
 
     def tearDown(self):
         self.sc.events.close();self.temp.cleanup()
@@ -205,7 +208,13 @@ class MidtermTests(unittest.TestCase):
         self.b.condition='A';self.sc.study.condition='A'
         self.assertEqual(self.nav.options(),[])
         with self.assertRaises(ValueError):self.select('study_horn')
-        self.cmd('study_fixed_help');self.assertEqual(self.sc.study.action,'support')
+        self.cmd('study_fixed_help');self.assertIsNone(self.sc.study.action);self.assertEqual(self.sc.study.phase,'idle')
+
+    def test_fixed_stop_supersedes_active_maneuver(self):
+        study=self.sc.study;study.action='pass';study.phase='applying';study.offset=.35
+        self.cmd('study_fixed_stop')
+        self.assertEqual(study.phase,'stopping')
+        self.assertEqual(study.raw_targets(22.,1.),(0.,.35))
 
     def test_requested_slowdown_is_gradual_but_collision_stop_is_not_delayed(self):
         study=self.sc.study;study.phase='applying';study.action='slow';study.last_dt=.1

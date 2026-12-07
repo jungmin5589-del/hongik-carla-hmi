@@ -1,12 +1,20 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
 const mod={exports:{}},timers=new Set(),starts=[];let stopped=0;
 vm.runInNewContext(fs.readFileSync(__dirname+'/scene_audio.js','utf8'),{module:mod,globalThis,Date,Math,setInterval(fn){timers.add(fn);return fn},clearInterval(fn){timers.delete(fn)}});
-const {TurnSignal,shouldPlayIndicator}=mod.exports;
+const {TurnSignal,shouldPlayIndicator,indicatorDeviceEnabled}=mod.exports;
+for(const rig_speaker of [true,false]){
+ const data={experiment:{voice_output:'tablet'},nurec:{rig_speaker}};
+ assert(indicatorDeviceEnabled(data,true));
+ assert(!indicatorDeviceEnabled(data,false));
+ data.experiment.voice_output='pc';
+ assert(!indicatorDeviceEnabled(data,true));
+ assert.equal(indicatorDeviceEnabled(data,false),!rig_speaker);
+}
 const request={action:'pass',phase:'applying',turn_signal_requested:true,turn_signal:null};
 assert(shouldPlayIndicator({study:request}),'An aligned lane does not mean the pass is finished');
-for(const study of [{...request,turn_signal_requested:false},{...request,phase:'observing'},{...request,phase:'stopping'},{...request,phase:'idle'},{...request,action:'widen'},{...request,action:'merge'}])assert(!shouldPlayIndicator({study}));
+for(const study of [{...request,turn_signal_requested:false},{...request,phase:'observing'},{...request,phase:'stopping'},{...request,phase:'idle'},{...request,action:'widen'}])assert(!shouldPlayIndicator({study}));
 assert(!shouldPlayIndicator({completed:true,study:request}));
-assert(!shouldPlayIndicator({study:{...request,action:'merge',turn_signal:'left'}}));
+assert(shouldPlayIndicator({study:{...request,action:'merge',turn_signal:'left'}}));
 const node=()=>({connect(){return this},disconnect(){},gain:{value:0},frequency:{value:0},Q:{value:0}});
 const ctx={currentTime:0,sampleRate:48000,destination:{},createBuffer(c,n){const data=new Float32Array(n);return {getChannelData:()=>data}},createBufferSource(){return {...node(),start(at){starts.push(at)},stop(){stopped++}}},createBiquadFilter:node,createGain:node};
 const click=new TurnSignal(ctx);click.update(shouldPlayIndicator({study:request}),0);const initial=click.count;

@@ -167,6 +167,7 @@ class StudyRequests:
             self.phase='idle';self.action=None;self.pending_at=None;self.feedback='요청을 취소했어요.'
         elif self.phase in ('applying','observing'):
             self.sc.log('request_cancelled_after_execution',action=self.action)
+            if self.action=='highbeam':self.sc.highbeam_at=None;self.sc.highbeam_on=False
             self.cancelled=True;self.phase='stopping';self.status='cancelled';self.summary='요청을 중단하고 차량이 정차했어요.';self.feedback='요청을 중단하고 차량을 정지하고 있어요.'
         return self.feedback
 
@@ -179,8 +180,22 @@ class StudyRequests:
         if action=='study_view_opened':
             self.view_seen=True;self.sc.log('requested_view_exposed',action=self.action,measurement='UI exposure; not gaze')
             return '화면을 표시했어요.'
-        if action=='study_fixed_help':return self.schedule('support',self.sc.session,fixed=True)['feedback']
-        if action=='study_fixed_stop':return self.schedule('safe_stop',self.sc.session,fixed=True)['feedback']
+        if action=='study_fixed_help':
+            self.sc.log('customer_center_unavailable')
+            return '현재 고객센터에 연결할 수 없어요.'
+        if action=='study_fixed_stop':
+            if self.sc.completed or self.finish_after_horn:return self.feedback
+            if self.action=='safe_stop' and self.phase!='idle':return self.feedback
+            if self.phase in ('queued','applying','observing','stopping'):
+                if getattr(self,'protocol',None):self.protocol.stop_watch()
+                self.sc.log('stop_supersedes_request',previous_action=self.action)
+                if self.action=='highbeam':self.sc.highbeam_at=None;self.sc.highbeam_on=False
+                self.action='safe_stop';self.stop_in_lane=True;self.stop_offset=self.offset
+                self.phase='stopping';self.stopped=0.;self.safe_bay=None
+                self.status='partial';self.feedback='이전 요청을 중단하고 현재 위치에서 감속하고 있어요.'
+                self.summary='차량이 감속해 정차했어요.'
+                return self.feedback
+            return self.schedule('safe_stop',self.sc.session,fixed=True)['feedback']
         if action=='study_repeat':
             if self.phase!='observing' or self.action not in ('horn','widen','lateral','inspect'):
                 raise ValueError('현재 결과에서 반복할 수 있는 요청이 없어요.')
@@ -200,8 +215,7 @@ class StudyRequests:
         self.dispatching=True
         try:
             native=profile in ('congestion','night','fog')
-            # S1 high beam reuses NativeScenario's two-flash high beam (CARLA ego light and the HUD mark).
-            original=(native and action in ('horn','widen','inspect','maintain')) or (profile=='congestion' and action=='highbeam') or (profile=='cargo') or (profile=='rattle' and action in ('inspect','safe_stop','maintain')) or (profile=='carpool' and action in ('relocate','maintain'))
+            original=(native and action in ('horn','highbeam','widen','inspect','maintain')) or (profile=='cargo') or (profile=='rattle' and action in ('inspect','safe_stop','maintain')) or (profile=='carpool' and action in ('relocate','maintain'))
             # Original implementations validate their own action and update physical targets.
             if original:
                 mapped='safe_stop' if profile=='rattle' and action=='safe_stop' else action
@@ -229,6 +243,7 @@ class StudyRequests:
                 self.safe_bay=find_nearby_parking(self.bridge)
                 sc.last_action='relocate';sc.actor_retreat=True
         self.feedback={
+          'highbeam':'앞차에 상향등을 두 번 점멸하고 있어요.',
           'horn':'경적을 한 번 울리고 주행을 종료해요.',
           'highbeam':'상향등을 두 번 점멸하고 주변 흐름을 확인합니다.',
           'widen':'서서히 감속해 앞차와의 간격을 넓히고 있어요.',
@@ -285,6 +300,14 @@ class StudyRequests:
         if self.action=='widen' and hasattr(self,'gap_goal'):
             sc.desired_gap=min(self.gap_goal,sc.desired_gap+1.5*dt)
         if self.phase=='applying':
+            if self.action=='highbeam' and sc.action_complete and not sc.highbeam_on:
+                self.phase='complete';self.status='achieved'
+                self.summary=self.feedback='상향등을 두 번 점멸하고 주행을 종료했어요.'
+                sc.completed=True;sc.completion_reason='highbeam_finished';sc.feedback=self.feedback
+                sc.outcome.phase='complete';sc.outcome.status=self.status;sc.outcome.summary=self.summary
+                if b is not None:b.command['mode']='paused'
+                sc.log('request_completed',action='highbeam',status=self.status)
+                return
             ready,status=self._ready(speed,age)
             timeout=120. if self.action in ('safe_stop','end_ride') and self.safe_bay else 50.
             if self.action in ('merge','pass'):
@@ -303,7 +326,7 @@ class StudyRequests:
             self.stopped=self.stopped+dt if speed<.5 else 0.
             if self.stopped>=1.:
                 self.phase='complete';sc.completed=True;sc.completion_reason='request_stop' if getattr(self,'stop_in_lane',False) else 'action_outcome'
-                if self.action in ('practice_end','moderator_end'):sc.completion_reason=self.action
+                if self.action in ('practice_end','moderator_end','typed_request'):sc.completion_reason=self.action
                 sc.outcome.phase='complete';sc.outcome.summary=self.summary or self.feedback
                 if hasattr(sc,'phase'):sc.phase='complete'
                 self.service_end=self.action=='end_ride' and self.status=='achieved'
@@ -312,6 +335,7 @@ class StudyRequests:
     def _ready(self,speed,age):
         sc=self.sc;b=self.bridge;a=self.action
         if getattr(sc,'collision_count',0):return speed<.5,'collision'
+        if a=='highbeam':return False,'unfulfilled'  # Completion follows the final light-off.
         if a=='horn':return age>=3.,'achieved'
         if a=='highbeam':return bool(sc.action_complete) and sc.highbeam_at is not None,'achieved'
         if a=='widen':return sc.gap>=getattr(self,'gap_goal',sc.desired_gap)-.8,'achieved'
@@ -382,6 +406,7 @@ class StudyRequests:
             if sc.profile=='carpool' and not sc.actor_clear:return 0.,self.offset
             if sc.profile=='yield' and b.pedestrian and not b.pedestrian.cleared():return 0.,self.offset
             ds=self.safe_bay['s']-b.ego_s
+            if self.bay_blocked_s>=10.:return 0.,getattr(self,'bay_hold_offset',self.offset)
             if not path_to_bay_clear(b,self.safe_bay['offset']):
                 self.bay_blocked_s+=self.last_dt
                 if sc.profile in ('congestion','night','fog','rattle'):

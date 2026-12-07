@@ -3,14 +3,16 @@ import argparse,hashlib,json,shutil,socket,subprocess,sys,uuid,zipfile
 from pathlib import Path,PurePosixPath
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))  # The portable interpreter excludes script directories.
-NAME='Hongik-Lab-Final-20261205'
+NAME='Hongik-Lab-Final-20261206-v18'
 BRANCH='codex/lab-final-20261205'
 TOP={'00_START_EXPERIMENT.bat','01_CHECK_SETUP.bat','02_OPEN_RECORDS.bat','03_LAB_GUIDE.html'}
+DAILY_MOTION={'live/motion_link.py','live/data-server-py/collector/carla_collector.py','data-server-py/collector/carla_collector.py'}
 PROTECTED={'data-server-py','motion_link.py','62_START_MOTION_PROFILE.bat','START_MOTION_PROFILE.bat','settings','lab.local.json'}
 
 def digest(data):return hashlib.sha256(data).hexdigest()
 def hashes(data):return {digest(data),digest(data.replace(b'\r\n',b'\n'))}
-def permitted(name):
+def permitted(name,include_motion=False):
+    if include_motion and name in DAILY_MOTION:return True
     from apply_team_update import approved
     p=PurePosixPath(name)
     return bool(name and '\\' not in name and ':' not in name and not p.is_absolute() and '..' not in p.parts
@@ -21,11 +23,12 @@ def plan(package,target):
     if package==target or package in target.parents or target in package.parents:raise ValueError('Extract the update outside the installed app')
     if not (target/'live/native_carla.py').is_file() or not (target/'python/python.exe').is_file():raise ValueError('Select the complete existing CARLA bundle, not its live folder')
     manifest=json.loads((package/'manifest.json').read_text('utf-8'))
-    if manifest.get('schema')!='hongik-lab-final-v1':raise ValueError('Unknown final release manifest')
+    if manifest.get('schema') not in ('hongik-lab-final-v1','hongik-lab-daily-v1'):raise ValueError('Unknown final release manifest')
+    daily=manifest['schema']=='hongik-lab-daily-v1'
     payload=(package/'files').resolve();seen=set();pending=[];conflicts=[]
     for item in manifest['files']:
         name=item['path'];key=name.casefold()
-        if key in seen or not permitted(name):raise ValueError('Unapproved/duplicate path: '+name)
+        if key in seen or not permitted(name,include_motion=daily):raise ValueError('Unapproved/duplicate path: '+name)
         seen.add(key);source=(payload/name).resolve();dest=(target/name).resolve()
         if not source.is_relative_to(payload) or not dest.is_relative_to(target):raise ValueError('Escaped package/target path')
         data=source.read_bytes()
@@ -35,7 +38,7 @@ def plan(package,target):
         if old is not None and digest(old)==item['sha256']:continue
         # Source files can replace only known delivered versions. A locally
         # modified controller is a conflict, even when its filename is familiar.
-        if old is not None and name.startswith('live/') and not (hashes(old)&set(item.get('accepted_previous',[]))):conflicts.append(name)
+        if old is not None and (name.startswith('live/') or name in DAILY_MOTION) and not (hashes(old)&set(item.get('accepted_previous',[]))):conflicts.append(name)
         pending.append((source,dest,name))
     return manifest,pending,conflicts
 
@@ -44,6 +47,9 @@ def apply(package,target,check=False):
     result=dict(checked=True,applied=False,revision=manifest['revision'],source_commit=manifest['source_commit'],
                 files=len(manifest['files']),changed=len(pending),conflicts=conflicts,
                 preserved=['lab.local.json','all settings/','data-server-py/','motion/DLL helpers','participants/records','certificates/pairing','music/models'])
+    if manifest['schema']=='hongik-lab-daily-v1':
+        result['preserved']=['lab.local.json','all settings/','motion engine/DLL and MH settings','participants/records','certificates/pairing','music/models']
+        result['reviewed_motion_files']=sorted(DAILY_MOTION)
     if check or conflicts:return result
     for port in (2016,2026,8774,8765,8766):
         with socket.socket() as probe:
@@ -70,13 +76,13 @@ def apply(package,target,check=False):
     (target/'LAB-FINAL-INSTALLED.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
     return result
 
-def history_hashes(root):
+def history_hashes(root,include_motion=False):
     """Read historical source blobs in one batch; never check out old code."""
     rows=subprocess.check_output(['git','rev-list','--all','--objects'],cwd=root,text=True).splitlines()
     lookup={}
     for row in rows:
         sha,sep,name=row.partition(' ')
-        if sep and permitted('live/'+name):lookup.setdefault(sha,set()).add('live/'+name)
+        if sep and permitted('live/'+name,include_motion=include_motion):lookup.setdefault(sha,set()).add('live/'+name)
     proc=subprocess.Popen(['git','cat-file','--batch'],cwd=root,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
     accepted={}
     try:
@@ -151,7 +157,7 @@ if errorlevel 1 echo STOPPED: preserve lab changes and check the conflict/error 
 pause
 '''
         (release/filename).write_bytes(bat.replace('\n','\r\n').encode('ascii'))
-    manifest=dict(schema='hongik-lab-final-v1',revision=REVISION,branch=BRANCH,date='2026-12-05',
+    manifest=dict(schema='hongik-lab-final-v1',revision=REVISION,branch=BRANCH,date='2026-12-06',
                   source_commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip(),
                   requires_existing_bundle=True,motion_default=False,files=sorted(items,key=lambda i:i['path']))
     (release/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')

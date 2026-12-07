@@ -104,13 +104,13 @@ main{isolation:isolate}
 .op-exp #rounds{gap:8px!important;margin:16px 0 0!important}
 .op-exp #rounds button{display:flex!important;flex-direction:column;align-items:flex-start!important;justify-content:flex-start;height:auto!important;min-height:104px!important;padding:40px 14px 14px!important;white-space:pre-line;text-align:left!important;line-height:1.5!important;background:#fff!important;color:var(--fg)!important;border:1px solid var(--line)!important;border-radius:10px!important;font-weight:500!important}
 .op-exp #rounds button:hover:not(:disabled){border-color:var(--line-strong)!important;background:var(--bg)!important}
-.op-exp #rounds button::before{content:counter(round) '  대기'!important;top:12px!important;left:14px!important;transform:none!important;width:auto!important;height:20px!important;padding:0 8px;border-radius:999px!important;background:var(--hover)!important;color:var(--fg2)!important;font:500 11px/20px var(--sans)!important;white-space:pre}
+.op-exp #rounds button::before{content:counter(round) '  ' attr(data-state-label)!important;top:12px!important;left:14px!important;transform:none!important;width:auto!important;height:20px!important;padding:0 8px;border-radius:999px!important;background:var(--hover)!important;color:var(--fg2)!important;font:500 11px/20px var(--sans)!important;white-space:pre}
 .op-exp #rounds button.next{border-color:var(--fg)!important}
-.op-exp #rounds button.next::before{content:counter(round) '  다음'!important;background:var(--fg)!important;color:#fff!important}
+.op-exp #rounds button.next::before{content:counter(round) '  ' attr(data-state-label)!important;background:var(--fg)!important;color:#fff!important}
 .op-exp #rounds button.current{border-color:var(--blue)!important;box-shadow:0 0 0 3px var(--blue-bg)!important;background:#fff!important;color:var(--fg)!important}
-.op-exp #rounds button.current::before{content:counter(round) '  진행 중'!important;background:var(--blue-bg)!important;color:var(--blue)!important}
+.op-exp #rounds button.current::before{content:counter(round) '  ' attr(data-state-label)!important;background:var(--blue-bg)!important;color:var(--blue)!important}
 .op-exp #rounds button.done{color:var(--fg3)!important;background:var(--bg)!important}
-.op-exp #rounds button.done::before{content:counter(round) '  완료'!important;background:var(--green-bg)!important;color:var(--green)!important}
+.op-exp #rounds button.done::before{content:counter(round) '  ' attr(data-state-label)!important;background:var(--green-bg)!important;color:var(--green)!important}
 .op-exp #rounds button:disabled{opacity:.6!important}
 .op-exp #status{display:flex;align-items:center;gap:10px;background:var(--bg)!important;color:var(--fg2)!important;border:1px solid var(--line)!important;border-radius:10px!important;padding:12px 16px!important;margin:16px 0!important;font-weight:400!important;min-height:0!important}
 .op-exp #status::after{display:none}

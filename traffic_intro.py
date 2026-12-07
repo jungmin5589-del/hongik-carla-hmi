@@ -1,11 +1,22 @@
 """Shared ON/OFF stimulus: ordinary traffic first, then a continuous transition."""
 ONSET_SECONDS=30.
+DROWSY_ALERT_DELAY_SECONDS=60.
 INTRO_GAP=24.
-NOVICE_GAP=1.
-DROWSY_GAP=1.
-CONGESTION_INTRO_SECONDS=60.
+NOVICE_GAP=5.
+NOVICE_ONSET_GAP=NOVICE_GAP+1.2
+DROWSY_GAP=8.
+CONGESTION_INTRO_SECONDS=90.
 CONGESTION_INTRO_SPEED=90.
 CONGESTION_INTRO_GAP=65.
+
+# Fixed ordinary traffic, in route metres and lane-width multiples.
+# Starts clear of both dense fleets while their suspensions settle.
+# Different steady speeds produce gradual approaches and overtakes.
+AMBIENT_TRAFFIC=(
+ (17.5,-1,94.),(-18.75,-1,92.),
+ (103.,1,84.),(-70.,1,86.),
+ (112.,2,88.),(-65.,2,85.),
+)
 
 def intro_seconds(profile):
  return CONGESTION_INTRO_SECONDS if profile=='congestion' else ONSET_SECONDS
@@ -51,14 +62,14 @@ def fast_positions():
 def passing_speed(index,elapsed,profile='congestion'):
  import math
  if profile!='congestion':return 51.+(index%3)*4.+2.*math.sin(elapsed*.08+index)
- return blend(90.,91.,elapsed,60.,75.)+(index%3-1)*2.+math.sin(elapsed*.06+index)
+ return blend(90.,91.,elapsed,CONGESTION_INTRO_SECONDS,CONGESTION_INTRO_SECONDS+15.)+(index%3-1)*2.+math.sin(elapsed*.06+index)
 
 def following_gap(profile,elapsed):
  start=intro_seconds(profile)
  return blend(intro_gap(profile),NOVICE_GAP if profile=='congestion' else DROWSY_GAP,elapsed,start,start+15.)
 
 def truck_formation(relative,elapsed,lane=1):
- return relative+blend(45.,0.,elapsed,60.,75.)+(6. if lane==2 else 0.)
+ return relative+blend(45.,0.,elapsed,CONGESTION_INTRO_SECONDS,CONGESTION_INTRO_SECONDS+15.)+(6. if lane==2 else 0.)
 
 def limited_offset(current,target,dt,rate=.5):
  return current+max(-rate*max(0.,dt),min(rate*max(0.,dt),target-current))
@@ -69,7 +80,7 @@ def large_vehicle_positions(lane):
 
 def large_vehicle_speed(lane,index,elapsed):
  # Both columns share a steady cruise, independent of chassis/index.
- return blend(90.,50.,elapsed,60.,75.)
+ return blend(90.,50.,elapsed,CONGESTION_INTRO_SECONDS,CONGESTION_INTRO_SECONDS+15.)
 
 
 def convoy_speed(preferred,rear_speed,rear_center_gap,elapsed):
@@ -79,4 +90,4 @@ def convoy_speed(preferred,rear_speed,rear_center_gap,elapsed):
  # must never order the front truck to stop suddenly and start a brake wave.
  correction=max(-.8,min(.8,.15*(15.5-rear_center_gap)))
  cap=max(0.,rear_speed+2.5+correction)
- return min(preferred,blend(preferred,cap,elapsed,60.,75.))
+ return min(preferred,blend(preferred,cap,elapsed,CONGESTION_INTRO_SECONDS,CONGESTION_INTRO_SECONDS+15.))

@@ -22,12 +22,12 @@ class FollowingTests(unittest.TestCase):
   self.assertEqual(convoy_limits(members,14.),(13.5,False))
  def test_long_reentry_gap_does_not_command_a_sudden_stop_in_front(self):
   from traffic_intro import convoy_speed
-  self.assertAlmostEqual(convoy_speed(14.,12.,65.,100.),13.7)
-  self.assertLessEqual(convoy_speed(5.,12.,65.,100.),5.)
+  self.assertAlmostEqual(convoy_speed(14.,12.,65.,130.),13.7)
+  self.assertLessEqual(convoy_speed(5.,12.,65.,130.),5.)
  def test_right_columns_have_one_steady_cruise_and_left_does_not_wait_for_tail(self):
   from traffic_intro import large_vehicle_speed
   from passing_traffic import paced_speed
-  self.assertEqual({large_vehicle_speed(lane,i,t) for lane in (1,2) for i in range(10) for t in (75,100,200,300)},{50.})
+  self.assertEqual({large_vehicle_speed(lane,i,t) for lane in (1,2) for i in range(10) for t in (105,130,200,300)},{50.})
   self.assertEqual(paced_speed(25.,8.,60.),25.)
  def test_one_meter_stimulus_tracks_a_moving_leader_without_forced_stop(self):
   for profile in ('congestion','night'):
@@ -65,6 +65,36 @@ class FollowingTests(unittest.TestCase):
   throttle,brake,_=longitudinal(8.,7.88,8.,.1)
   self.assertEqual(throttle,0.);self.assertGreater(brake,0.)
 
+
+ def test_ego_closing_gain_slows_only_while_closing(self):
+  # 2026-11-25 s1 43 s: closing on a slower leader must lower the target before the gap term does.
+  base=following_speed(8.9,7.0,12.,7.,9.7);damped=following_speed(8.9,7.0,12.,7.,9.7,closing_gain=1.)
+  self.assertLess(damped,base)
+  # Steady following and an opening gap are unchanged.
+  self.assertEqual(following_speed(7.,7.,8.,7.,9.7),following_speed(7.,7.,8.,7.,9.7,closing_gain=1.))
+  self.assertEqual(following_speed(6.,7.,8.,7.,9.7),following_speed(6.,7.,8.,7.,9.7,closing_gain=1.))
+
+ def test_closing_deadband_ignores_small_speed_wobble(self):
+  self.assertEqual(following_speed(7.3,7.,8.,7.,9.7),following_speed(7.3,7.,8.,7.,9.7,closing_gain=1.,closing_deadband=.5))
+  self.assertLess(following_speed(8.9,7.,12.,7.,9.7,closing_gain=1.,closing_deadband=.5),following_speed(8.9,7.,12.,7.,9.7))
+
+ def test_smoothed_pedals_never_delay_stops_or_emergencies(self):
+  from vehicle_following import smooth_longitudinal
+  self.assertEqual(smooth_longitudinal(8.,25.,25.,.03,(.6,0.),True),(0.,1.,0.))
+  self.assertEqual(smooth_longitudinal(8.,25.,25.,.03,(.6,0.),running=False),(0.,1.,0.))
+  throttle,brake,_=smooth_longitudinal(3.,0.,0.,.03,(.4,0.))
+  self.assertEqual(throttle,0.);self.assertGreater(brake,.4)
+
+ def test_smoothed_pedals_suppress_downhill_chatter(self):
+  # 2026-11-25 s1 downhill: the error flips sign every control cycle.
+  from vehicle_following import smooth_longitudinal
+  pedals=(0.,0.);plain=[];smooth=[]
+  for i in range(30):
+   v=5.7+(.05 if i%2 else -.05)
+   t,b,_=longitudinal(v,5.7,5.7,1/30);plain.append(t-b)
+   t,b,_=smooth_longitudinal(v,5.7,5.7,1/30,pedals);pedals=(t,b);smooth.append(t-b)
+  swing=lambda xs:max(abs(xs[i+1]-xs[i]) for i in range(len(xs)-1))
+  self.assertGreater(swing(plain),.1);self.assertLess(swing(smooth),.07)
 
 class TrialDeadlineTests(unittest.TestCase):
     def test_no_deadline_stop_while_request_is_queued_waiting_or_overtaking(self):

@@ -69,16 +69,39 @@ class MotionLinkTests(unittest.TestCase):
         def capture(data):
             result=process(data);outputs.append(result);return result
         with patch.object(self.link.collector,'process_and_send_6dof',side_effect=capture):
-            for profile in ('fog','night'):
+            for index,profile in enumerate(('fog','fog')):
                 world=FakeWorld();outputs.clear()
                 self.link.attach(world,FakeEgo(world),profile)
                 try:self.assertTrue(self.drain(.5))
                 finally:self.link.detach();self.drain(.3)
                 self.assertTrue(outputs)
-                if profile=='fog':first=outputs[0]
+                if index==0:first=outputs[0]
                 else:self.assertEqual(first,outputs[0])
         # Compare computed setpoints; Rust's timed interpolation may send a
         # different number of intermediate packets before the first sample.
+
+    def test_s2_road_feel_outputs_and_neutral_exit(self):
+        world=FakeWorld();self.drain(.2)
+        class RoadEgo(FakeEgo):
+            def get_acceleration(self):return self._v(2.5,1.5,.3*math.sin(self.world.t*10))
+        self.link.attach(world,RoadEgo(world),'night')
+        try:
+            self.assertTrue(self.link.status['s2_road_feel']['enabled'])
+            packets=self.drain(1.)
+            self.assertTrue(packets)
+            axes=[PACKET.unpack(p)[1:7] for p in packets]
+            # wire: roll, pitch, yaw, sway, surge, heave
+            for a in axes:
+                self.assertAlmostEqual(a[1],0.,places=6)
+                self.assertLess(abs(a[5]),.3)
+            self.assertTrue(any(abs(a[0])>0.001 for a in axes))
+            self.assertTrue(any(abs(a[5])>0.001 for a in axes))
+            self.assertTrue(any(abs(a[2])>0.01 for a in axes))
+            self.assertTrue(any(abs(a[3])>0.01 for a in axes))
+        finally:self.link.detach()
+        ramp=self.drain(.3)
+        self.assertEqual(PACKET.unpack(ramp[-1])[1:7],(0.,)*6)
+        self.assertEqual(self.drain(.2),[])
 
     @unittest.skipUnless(__import__('motion_link').websockets_available(),'websockets not installed in this Python')
     def test_websocket_frame_carries_motion(self):

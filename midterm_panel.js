@@ -89,6 +89,22 @@ let voiceEnabled=true;try{
  }
 }catch{}
 addEventListener('hongik-voice-enabled',e=>{voiceEnabled=Boolean(e.detail);try{localStorage.setItem('nurec-sohee-enabled',String(voiceEnabled))}catch{}if(!voiceEnabled)stopSpeech()});
+// Multiple visible navigation windows can share one speaker. Only its owner narrates.
+let releaseOutput=null,requestingOutput=false,nextOutputCheck=0;
+function syncOutput(){
+ const eligible=!window.hongikVoiceMuted&&!document.hidden;
+ if(!eligible){releaseOutput?.();releaseOutput=null;return}
+ if(!navigator.locks||releaseOutput||requestingOutput||performance.now()<nextOutputCheck)return;
+ nextOutputCheck=performance.now()+500;
+ requestingOutput=true;
+ navigator.locks.request('hongik-drive-narrator',{ifAvailable:true},async lock=>{
+  if(!lock||document.hidden||window.hongikVoiceMuted)return;
+  await new Promise(resolve=>{releaseOutput=resolve});
+ }).catch(()=>{}).finally(()=>{requestingOutput=false});
+}
+window.HongikNarratorAllowed=()=>!document.hidden&&!window.hongikVoiceMuted&&(!navigator.locks||Boolean(releaseOutput));
+document.addEventListener('visibilitychange',()=>{syncOutput();if(document.hidden)stopSpeech()});
+addEventListener('pagehide',()=>{releaseOutput?.();releaseOutput=null;stopSpeech()});
 const voiceClient=crypto.randomUUID();
 const voiceChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('nurec-hongik-sohee'):null;
 if(voiceChannel)voiceChannel.onmessage=message=>{if(message.data?.claim!==voiceClient)stopSpeech()};
@@ -99,9 +115,9 @@ function stopSpeech(){
 }
 function readExplanation(){
  window.HongikFeedback?.stop();
- stopSpeech();if(!voiceEnabled)return;
+ stopSpeech();if(!window.HongikNarratorAllowed()||!voiceEnabled||document.querySelector('#post-drive-survey[open]'))return;
  const voice=event?.narration;
- if(!voice?.cached||(!/^\/api\/(?:english-audio|chinese-audio)\/[a-z_]+\.wav$/.test(voice.url||'')&&!/^\/api\/narration\/audio\/(blockade|congestion|night|fog|normal|complete|yield|city_yield|city_carpool|city_rattle|city_fog|city_cargo)\.wav$/.test(voice.url||''))){
+ if(!voice?.cached||(!/^\/(?:api|m)\/(?:english-audio|chinese-audio)\/[a-z_]+\.wav$/.test(voice.url||'')&&!/^\/api\/narration\/audio\/(blockade|congestion|night|fog|normal|complete|yield|city_yield|city_carpool|city_rattle|city_fog|city_cargo)\.wav$/.test(voice.url||''))){
   $('research-voice-status').textContent='음성을 준비하지 못했어요.';return;
  }
  const turn=speechTurn;voiceChannel?.postMessage({claim:voiceClient});
@@ -113,7 +129,7 @@ function readExplanation(){
   const playback=player.play();playback?.catch(()=>{if(turn===speechTurn){stopSpeech();$('research-voice-status').textContent='다시 듣기를 눌러 주세요.'}});
  }catch{stopSpeech();$('research-voice-status').textContent='음성을 재생하지 못했어요.'}
 }
-window.HongikStudyVoice={read:readExplanation};
+window.HongikStudyVoice={read:readExplanation,stop:stopSpeech};
 
 // Order open/choice/cancel/close acknowledgements; execute remains explicit.
 function post(action,details={}){
@@ -364,6 +380,10 @@ window.addEventListener?.('nurec-exit',stopSpeech);
 window.addEventListener?.('hongik-feedback-speaking',stopSpeech);
 window.CockpitUpdate=data=>{
  previous?.(data);
+ const setting=data.experiment;
+ window.hongikVoiceMuted=Boolean(setting?.voice_output&&setting.voice_output!==(window.HONGIK_TABLET?'tablet':'pc'));
+ syncOutput();
+ if(window.hongikVoiceMuted){stopSpeech();window.HongikFeedback?.stop()}
  const next=data.session?.navigation?.research_event;
  const live=Boolean(next&&data.connected&&['ready','running'].includes(data.session?.stage));
  linkLive=live;
@@ -378,7 +398,7 @@ window.CockpitUpdate=data=>{
  if(!live){hideNotice();stopSpeech();generation++;dialog.hidden=true;seen=null;session=null;current=null;event=null;busy=false;opening=false;dialogReady=false;optionsReady=false;return}
  if(session?.session_id!==data.session.session_id){
   hideNotice();endingDismissed=false;viewAcknowledged=false;
-  stopSpeech();
+  clearTimeout(explanationTimer);stopSpeech();
   generation++;seen=null;unread=false;phase='options';selected=null;busy=false;opening=false;dialogReady=false;optionsReady=false;
   dialog.hidden=true;localFeedback='';feedbackBaseline='';signature=null;launch.setAttribute('aria-expanded','false');
  }
@@ -485,9 +505,10 @@ if(document.readyState==='complete')install();else window.addEventListener('load
 'use strict';
 const $=id=>document.getElementById(id),body=document.body;
 let data=null,lastPhase='',lastAction='',ringTotal=0,requested='';
-const NAMES={horn:'경적',widen:'거리 넓히기',distance:'거리 넓히기',merge:'1차로 진입',pass:'앞지르기',notify:'알림',safe_stop:'갓길 정차',end_ride:'근처에서 내리기',slow:'더 천천히 가기',inspect:'주변 보기',maintain:'그냥 두기',fixed_help:'도움 요청',fixed_stop:'정차 요청',support:'도움 요청'};
+const NAMES={highbeam:'상향등',horn:'경적',widen:'거리 넓히기',distance:'거리 넓히기',merge:'1차로 진입',pass:'앞지르기',notify:'알림',safe_stop:'갓길 정차',end_ride:'근처에서 내리기',slow:'더 천천히 가기',inspect:'주변 보기',maintain:'그냥 두기',fixed_help:'도움 요청',fixed_stop:'정차 요청',support:'도움 요청'};
 window.HongikRequestName=a=>NAMES[String(a||'').replace(/^study_/,'')]||'';
 const EFFECT={
+ highbeam:()=>'상향등 두 번 점멸',
  horn:p=>p==='congestion'?'약 2초 경적, 속도와 차로는 그대로':'약 1초 경적, 속도와 차로는 그대로',
  widen:p=>p==='night'?'약 10초 동안 감속, 간격 28m까지':'약 10초 동안 감속해 간격을 넓힘',
  distance:()=>'약 10초 동안 감속해 간격을 넓힘',
@@ -563,6 +584,7 @@ function drawPreview(fig,key,profile){
  let art='',text='';
  if(key==='widen'||key==='distance'||key==='slow'){art=car(40,49,'#26354c')+car(150,49,'#9aa6b8')+car(230,49,'#9aa6b8',true)+arrow(196,60,226,60);text='앞차와 간격이 늘어나요'}
  else if(key==='merge'||key==='pass'){art=car(40,49,'#26354c')+car(130,49,'#9aa6b8')+car(200,9,'#26354c',true)+`<path d="M86 60 C120 60 150 20 196 20" stroke="#3e6ae1" stroke-width="2.5" fill="none" marker-end="url(#pv-arrow)"/>`;text=key==='pass'?'왼쪽 차로로 앞질러 가요':'틈이 나면 왼쪽 차로로 들어가요'}
+ else if(key==='highbeam'){art=car(40,49,'#26354c')+car(170,49,'#9aa6b8')+'<path d="M98 58l51-12 M98 61h51 M98 64l51 12" stroke="#3e6ae1" stroke-width="3" fill="none"/>';text='상향등 두 번 점멸'}
  else if(key==='horn'){art=car(40,49,'#26354c')+car(170,49,'#9aa6b8')+'<path d="M96 48 q10 12 0 24 M108 42 q16 18 0 36 M120 36 q22 24 0 48" stroke="#3e6ae1" stroke-width="2.5" fill="none"/>';text='경적만 울리고 속도와 차로는 그대로'}
  else if(key==='safe_stop'||key==='fixed_stop'||key==='end_ride'){art=car(40,49,'#26354c')+car(210,89,'#26354c',true)+`<path d="M86 60 C140 60 160 100 206 100" stroke="#3e6ae1" stroke-width="2.5" fill="none" marker-end="url(#pv-arrow)"/>`+'<line x1="0" y1="118" x2="320" y2="118" stroke="#9aa6b8"/>';text='오른쪽으로 빠져 천천히 멈춰요'}
  else if(key==='notify'){art=car(40,49,'#26354c')+car(170,49,'#9aa6b8')+'<circle cx="250" cy="60" r="16" fill="none" stroke="#3e6ae1" stroke-width="2.5"/><path d="M250 52v10M250 67v1" stroke="#3e6ae1" stroke-width="3" stroke-linecap="round"/>';text='차는 그대로, 변화가 생기면 알려 줘요'}

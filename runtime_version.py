@@ -1,2 +1,2 @@
 """One revision shared by the app and its launcher."""
-REVISION="20261205-lab-final-v16"
+REVISION="20261207-lab-v18-anxiety16"

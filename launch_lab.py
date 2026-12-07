@@ -4,7 +4,8 @@ from pathlib import Path
 from runtime_version import REVISION
 
 def restart_required(state,motion):
-    old=state.get('runtime_revision')!=REVISION
+    old=(state.get('runtime_revision')!=REVISION or
+         bool(state.get('balanced_cameras'))!=(os.environ.get('HONGIK_LAB_BALANCED_CAMERAS')=='1'))
     if old and state.get('mode')=='auto' and not (state.get('scenario') or {}).get('completed'):
         raise RuntimeError('현재 주행을 먼저 종료해 주세요. 주행이 끝나면 시작 파일이 새 버전으로 다시 실행합니다.')
     return old or not state.get('lab_rig') or bool((state.get('motion') or {}).get('enabled'))!=motion

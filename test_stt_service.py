@@ -33,6 +33,16 @@ class STTTests(unittest.TestCase):
   self.assertEqual(j['text'],'앞차와 거리 더 넓혀 줘');self.assertIn('processing_ms',j)
  def test_invalid_and_long_audio(self):
   for d in ([],{},self.audio(13),{'audio':'not base64'}):self.assertEqual(self.call('/transcribe',d)[0],400)
+ def test_survey_allows_longer_audio_without_command_hint(self):
+  import unittest.mock as mock
+  with mock.patch.object(stt.model,'transcribe',return_value=([],None)) as call:
+   code,job=self.call('/transcribe',dict(self.audio(20),language='zh',purpose='survey'))
+   self.assertEqual(code,200)
+   for _ in range(100):
+    if self.call('/jobs/'+job['job'])[1]['state']=='done':break
+    time.sleep(.01)
+   self.assertEqual(call.call_args.kwargs['language'],'zh')
+   self.assertIsNone(call.call_args.kwargs['initial_prompt'])
  def test_cross_origin_rejected(self):self.assertEqual(self.call('/transcribe',self.audio(),'https://unrelated.test')[0],403)
  def test_single_active_job(self):
   stt.jobs['one']={'state':'running'};self.assertEqual(self.call('/transcribe',self.audio())[0],409)
