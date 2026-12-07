@@ -26,6 +26,11 @@ def surround_rect(rects):
     return [taller[0],taller[1]+60,5760,1080] if taller else None
 
 def preview_layout(rects):
+    if os.environ.get('HONGIK_LG_PREVIEW')=='1':
+        normal=[r for r in rects if r[2]<5000]
+        if len(normal)!=1:raise RuntimeError('LG preview requires one independent monitor beside Surround.')
+        x,y,w,h=normal[0];width=min(1600,max(16,(w-80)//16*16));height=width*3//16
+        return ([x+(w-width)//2,y+max(40,(h-height)//2)],[width,height],False)
     external=next((r for r in rects if r[0]!=0 or r[1]!=0),None)
     # An external laptop monitor is not a reason to silently change 3 views
     # into a single front view. Fit the exact 16:3 preview on that monitor.
