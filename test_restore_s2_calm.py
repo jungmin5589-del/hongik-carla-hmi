@@ -36,6 +36,13 @@ class RestoreTests(unittest.TestCase):
         with patch('urllib.request.urlopen'):
             with self.assertRaisesRegex(RuntimeError,'아직 켜져'):ensure_app_closed()
 
+    def test_windows_refusal_has_time_to_arrive_without_accepting_timeout(self):
+        with patch('urllib.request.urlopen',side_effect=urllib.error.URLError(ConnectionRefusedError())) as probe:
+            ensure_app_closed()
+            self.assertEqual(probe.call_args.kwargs['timeout'],8)
+        with patch('urllib.request.urlopen',side_effect=urllib.error.URLError(TimeoutError())):
+            with self.assertRaises(RuntimeError):ensure_app_closed()
+
     def test_refused_connection_means_closed_but_timeout_blocks(self):
         with patch('urllib.request.urlopen',side_effect=urllib.error.URLError(ConnectionRefusedError())):ensure_app_closed()
         with patch('urllib.request.urlopen',side_effect=urllib.error.URLError(TimeoutError())):

@@ -31,7 +31,7 @@ def restore_snapshot(backup,live,apply=False):
 
 def ensure_app_closed():
     try:
-        with urllib.request.urlopen('http://127.0.0.1:8774/state',timeout=2):pass
+        with urllib.request.urlopen('http://127.0.0.1:8774/state',timeout=8):pass
     except urllib.error.URLError as exc:
         reason=exc.reason
         if isinstance(reason,ConnectionRefusedError) or getattr(reason,'winerror',None)==10061:return
