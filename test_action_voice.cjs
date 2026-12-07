@@ -3,7 +3,7 @@ const vm=require('vm'),fs=require('fs'),assert=require('assert/strict');
 (async()=>{
  const urls=[],listeners={},voices={};for(const k of ['intent_gap','intent_horn','gap','partial','complete'])voices[k]={cached:true,url:'/voice/'+k+'.wav'};
  class Audio{constructor(url){urls.push(url)}play(){this.onplaying?.();return Promise.resolve()}pause(){}removeAttribute(){}load(){}remove(){}}
- const ctx={Audio,crypto:require('crypto'),console,Event:class{constructor(type){this.type=type}},dispatchEvent:()=>{},document:{visibilityState:'visible',body:{append(){}},addEventListener(){}},fetch:async()=>({json:async()=>({voices,actions:{widen:'gap'},intent_actions:{widen:'intent_gap',horn:'intent_horn'}})}),localStorage:{getItem:()=>null},addEventListener:(name,fn)=>listeners[name]=fn};ctx.window=ctx;
+ const ctx={Audio,crypto:require('crypto'),console,Event:class{constructor(type){this.type=type}},dispatchEvent:()=>{},document:{visibilityState:'visible',querySelector:()=>null,body:{append(){}},addEventListener(){}},fetch:async()=>({json:async()=>({voices,actions:{widen:'gap'},intent_actions:{widen:'intent_gap',horn:'intent_horn'}})}),localStorage:{getItem:()=>null},addEventListener:(name,fn)=>listeners[name]=fn};ctx.window=ctx;
  vm.runInNewContext(fs.readFileSync(__dirname+'/feedback_voice.js','utf8'),ctx);listeners.DOMContentLoaded();
  const flush=()=>new Promise(r=>setImmediate(r));
  const update=(phase,action,status,finish_after_horn=false)=>ctx.CockpitUpdate({connected:true,session:{session_id:'s',navigation:{research_event:{study:{phase,action,finish_after_horn},outcome:{status}}}}});

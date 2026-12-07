@@ -245,7 +245,6 @@ class StudyRequests:
         self.feedback={
           'highbeam':'앞차에 상향등을 두 번 점멸하고 있어요.',
           'horn':'경적을 한 번 울리고 주행을 종료해요.',
-          'highbeam':'상향등을 두 번 점멸하고 주변 흐름을 확인합니다.',
           'widen':'서서히 감속해 앞차와의 간격을 넓히고 있어요.',
           'lateral':'차로 안에서 옆 트럭과의 간격을 넓히고 있어요.',
           'merge':'왼쪽 차로의 안전한 틈을 기다리고 있어요.',
@@ -337,7 +336,6 @@ class StudyRequests:
         if getattr(sc,'collision_count',0):return speed<.5,'collision'
         if a=='highbeam':return False,'unfulfilled'  # Completion follows the final light-off.
         if a=='horn':return age>=3.,'achieved'
-        if a=='highbeam':return bool(sc.action_complete) and sc.highbeam_at is not None,'achieved'
         if a=='widen':return sc.gap>=getattr(self,'gap_goal',sc.desired_gap)-.8,'achieved'
         if a=='lateral':return abs(self.offset-self.target_offset)<.25 and age>=3.,'achieved'
         if a=='slow':return speed<=13. and age>=4.,'achieved'
