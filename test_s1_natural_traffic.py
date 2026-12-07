@@ -79,6 +79,42 @@ class TrafficTests(unittest.TestCase):
 
     def log(self,event,**details):self.events.append((event,details))
 
+    def test_only_a_random_subset_returns_with_replayable_distances(self):
+        choices=[]
+        for seed in range(50):
+            def fleet():
+                return ([vehicle(i,i*20.,-3.5) for i in range(24)] +
+                        [vehicle(24+i,i*20.,-3.5,'ambient') for i in range(2)] +
+                        [vehicle(30,200.,3.5,'ambient')])
+            rows=fleet();again=fleet();configure(rows,seed);configure(again,seed)
+            selected=[v for v in rows if v.get('return_enabled')]
+            self.assertEqual(sum(v['role']=='fast' for v in selected),8)
+            self.assertEqual(sum(v['role']=='ambient' for v in selected),1)
+            self.assertFalse(rows[-1]['return_enabled'])
+            signature=lambda vs:[(v['actor'].id,v.get('return_enabled'),v.get('return_after_m')) for v in vs]
+            self.assertEqual(signature(rows),signature(again))
+            self.assertTrue(all(12.<=v['return_after_m']<=24. for v in selected))
+            choices.append(tuple(v['actor'].id for v in selected))
+        self.assertGreater(len(set(choices)),40)
+
+    def test_nonselected_car_keeps_lane_even_when_space_is_clear(self):
+        self.passer['return_enabled']=False
+        for _ in range(200):
+            update_merges(self.route,self.rows,self.current,self.lead,.04,True,True,self.log)
+        self.assertEqual(self.passer['offset'],-3.5)
+        self.assertEqual(self.events,[])
+
+    def test_selected_car_waits_for_its_individual_distance_and_keeps_choice_on_recycle(self):
+        self.passer.update(return_enabled=True,return_after_m=24.,s=120.)
+        update_merges(self.route,self.rows,self.current,self.lead,.04,True,True,self.log)
+        self.assertEqual(self.events,[])
+        self.passer['s']=150.
+        update_merges(self.route,self.rows,self.current,self.lead,.04,True,True,self.log)
+        self.assertEqual(len(self.events),1)
+        reset_return(self.passer)
+        self.assertTrue(self.passer['return_enabled'])
+        self.assertEqual(self.passer['return_after_m'],24.)
+
     def test_seed_replay_gap_range_and_individual_speeds(self):
         rows=[vehicle(i,i*20.,-3.5) for i in range(24)]
         copy=[vehicle(i,i*20.,-3.5) for i in range(24)]
@@ -147,6 +183,7 @@ class TrafficTests(unittest.TestCase):
         for seed in range(50):
             a=vehicle(2,150.,-3.5);b=vehicle(3,190.,-3.5)
             rows=[self.lead,a,b];configure(rows,seed)
+            a['return_enabled']=b['return_enabled']=True
             update_merges(self.route,rows,{1:(10.,0.),2:(12.,-3.5),3:(12.,-3.5)},
                           self.lead,.04,True,True,lambda *a,**k:None)
             self.assertLessEqual(sum(v.get('merge_progress',0.)>0 for v in (a,b)),1)

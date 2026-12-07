@@ -14,7 +14,19 @@ def configure(vehicles, seed):
         item.update(natural_flow=True, traffic_gap_m=rng.uniform(5., 15.),
                     speed_bias_kph=rng.uniform(-2.5, 2.5),
                     speed_phase=rng.uniform(0., math.tau),
-                    free_speed_kph=item['speed'], original_offset=item['offset'])
+                    free_speed_kph=item['speed'], original_offset=item['offset'],
+                    return_enabled=False)
+    # Independent seed preserves the existing spacing/speed random sequence.
+    # Sample each visible/pool group so ordinary intro traffic can also return.
+    returns = random.Random(seed ^ 0x51A7)
+    for role in ('ambient', 'fast'):
+        candidates = [v for v in vehicles if v['role'] == role and v['offset'] < 0.]
+        if not candidates:
+            continue
+        count = max(1, round(len(candidates) / 3.))
+        for item in returns.sample(candidates, count):
+            item['return_enabled'] = True
+            item['return_after_m'] = returns.uniform(12., 24.)
 
 
 def configure_releases(vehicles, passing, trucks):
@@ -71,10 +83,10 @@ def update_merges(route, vehicles, current, lead, dt, driving, allow_start, log)
         if progress >= 1. or not driving:
             continue
         if progress == 0.:
-            if active is not None or not allow_start:
+            if not item.get('return_enabled',False) or active is not None or not allow_start:
                 continue
             ahead = route_gap(route, item['s'], lead['s']) - item['extent'].x - lead['extent'].x
-            if not 12. <= ahead <= 100.:
+            if not item.get('return_after_m',12.) <= ahead <= 100.:
                 continue
         clear = merge_clear(route, item, vehicles, current)
         item['merge_blocked'] = not clear
@@ -83,7 +95,8 @@ def update_merges(route, vehicles, current, lead, dt, driving, allow_start, log)
         if progress == 0.:
             active = item
             log('traffic_return_started', actor_id=item['actor'].id,
-                from_lane=1, to_lane=2, ahead_of_novice_m=round(ahead, 3))
+                from_lane=1, to_lane=2, ahead_of_novice_m=round(ahead, 3),
+                planned_return_after_m=round(item.get('return_after_m',12.),3))
         progress = min(1., progress + min(.1, max(0., dt)) / MERGE_SECONDS)
         item['merge_progress'] = progress
         u = progress * progress * (3. - 2. * progress)
