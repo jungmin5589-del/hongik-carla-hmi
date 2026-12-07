@@ -619,43 +619,39 @@ body.passenger-mode.docked #post-drive-survey button:active{transform:scale(.98)
 /* the vehicle's own acknowledgement wait comes right after the 3-2-1, so the docked pane shows only the request and its cancel button */
 body.passenger-mode.docked #research-countdown #countdown-ring,body.passenger-mode.docked #research-countdown>p:not(#research-request-name){display:none!important}
 body.passenger-mode.docked #research-countdown #research-request-name{margin:0 0 calc(16*var(--u));color:#1d1d1f;font-size:calc(22*var(--fu));font-weight:700}
-/* 1202: pull-over confirmation */
-#stop-confirm{width:min(560px,90vw);padding:32px;border:0;border-radius:24px;background:#fff;color:#1d1d1f;font-family:Pretendard,Arial,sans-serif;box-shadow:0 24px 80px rgba(0,0,0,.18)}
-#stop-confirm::backdrop{background:rgba(29,29,31,.28);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-#stop-confirm h2{margin:0 0 10px;font-size:28px;font-weight:800;letter-spacing:-.02em}
-#stop-confirm p{margin:0 0 28px;color:#6e6e73;font-size:19px;line-height:1.5}
-#stop-confirm .stop-actions{display:flex;gap:12px}
-#stop-confirm button{flex:1;min-height:72px;border:0;border-radius:16px;font:700 20px Pretendard,Arial,sans-serif;cursor:pointer}
-#stop-cancel{background:#f5f5f7;color:#1d1d1f}
-#stop-ok{background:#ff3b30;color:#fff}
-#stop-confirm button:active{transform:scale(.98)}
-body.passenger-mode.docked #stop-confirm{width:calc(640*var(--u));padding:calc(44*var(--u)) calc(44*var(--u)) calc(40*var(--u));border-radius:calc(28*var(--u))}
-body.passenger-mode.docked #stop-confirm h2{margin-bottom:calc(12*var(--u));font-size:calc(32*var(--fu))}
-body.passenger-mode.docked #stop-confirm p{margin-bottom:calc(36*var(--u));font-size:calc(22*var(--fu))}
-body.passenger-mode.docked #stop-confirm .stop-actions{gap:calc(14*var(--u))}
-body.passenger-mode.docked #stop-confirm button{min-height:calc(84*var(--u));border-radius:calc(18*var(--u));font-size:calc(22*var(--fu))}
-#stop-confirm[open]{animation:stop-rise .45s cubic-bezier(.65,0,.35,1) both}
-#stop-confirm[open]::backdrop{animation:stop-fade .3s ease both}
-@keyframes stop-rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
-@keyframes stop-fade{from{opacity:0}to{opacity:1}}
-@media(prefers-reduced-motion:reduce){#stop-confirm[open],#stop-confirm[open]::backdrop{animation:none}}
+/* The shared fixed-action prompt leaves the footer available for a second tap. */
+#fixed-action-countdown[hidden]{display:none!important}
+#fixed-action-countdown{position:fixed;inset:0 0 var(--ftr,0px);z-index:90;display:grid;place-items:center;box-sizing:border-box;padding:var(--ftr,0px) 16px 0;background:rgba(0,0,0,.28);--fixed-accent:#0071e3}
+#fixed-action-countdown[data-kind=stop],#research-countdown[data-fixed-kind=stop]{--fixed-accent:#ff3b30}
+.fixed-request-card{width:min(640px,100%);max-height:100%;overflow:auto;box-sizing:border-box;padding:32px;border-radius:24px;background:#f5f5f7;color:#1d1d1f;font-family:Pretendard,Arial,sans-serif}
+.fixed-request-caption{display:block;margin-bottom:12px;color:var(--fixed-accent);font-size:18px;font-weight:600}
+.fixed-request-card h2{margin:0 0 16px;font-size:28px;font-weight:800}
+.fixed-request-card p{margin:0 0 28px;color:#606067;font-size:19px;line-height:1.5;font-weight:700}
+.fixed-request-actions{display:flex;gap:12px}
+.fixed-request-timer,#fixed-action-cancel{box-sizing:border-box;min-height:64px;border:0;border-radius:16px;font:700 20px Pretendard,Arial,sans-serif}
+.fixed-request-timer{display:flex;flex:2;align-items:center;justify-content:center;gap:12px;padding:0 10px;background:var(--fixed-accent);color:#fff}
+#fixed-action-cancel{flex:1;padding:0 10px;background:#d9d9d9;color:#3a3a3c;cursor:pointer}
+#fixed-action-cancel:active{transform:scale(.98)}
+.fixed-request-ring{position:relative;flex:none;width:var(--ring,48px);height:var(--ring,48px)}
+body.passenger-mode.docked .fixed-request-card{width:min(calc(708*var(--u)),100%)}
+body.passenger-mode.docked .fixed-request-actions{gap:calc(14*var(--u))}
 
-/* New style screens (DRIVE Passenger Navigation, 2026-12): request countdown, pull-over confirm, post-drive survey.
+/* New style screens (DRIVE Passenger Navigation, 2026-12): request countdown, fixed-action prompt, post-drive survey.
  * Same vocabulary as the confirm modal in Figma: #f5f5f7 card, small colored label, ExtraBold title,
  * #3d6ae1 primary, flat gray secondary, rgba(0,0,0,.28) dim. */
 #research-countdown-label,#research-request-detail,#countdown-bar{display:none}
 body.passenger-mode.docked #research-countdown:not([hidden]):not(#_a){display:grid;grid-template-columns:auto 1fr;align-items:baseline;column-gap:calc(14*var(--u));margin:0;padding:calc(40*var(--u)) calc(42*var(--u)) calc(42*var(--u));border-radius:calc(17*var(--u));background:#f5f5f7;color:#1d1d1f;text-align:left}
 body.passenger-mode.docked #research-countdown>*:not(#_a){grid-column:1/-1;margin:0}
-body.passenger-mode.docked #research-countdown #research-countdown-label:not(#_a){display:block;margin:0 0 calc(20*var(--u));color:#0071e3;font-size:calc(18*var(--fu));font-weight:500;letter-spacing:-.01em}
+body.passenger-mode.docked #research-countdown #research-countdown-label:not(#_a){display:block;margin:0 0 calc(20*var(--u));color:var(--fixed-accent,#0071e3);font-size:calc(18*var(--fu));font-weight:500;letter-spacing:-.01em}
 body.passenger-mode.docked #research-countdown #research-request-name:not(#_a){margin:0 0 calc(8*var(--u));color:#1d1d1f;font-size:calc(26*var(--fu));font-weight:800;letter-spacing:-.03em;line-height:1.3}
 body.passenger-mode.docked #research-countdown #research-request-detail:not(#_a){display:block!important;margin:0 0 calc(40*var(--u));color:#3a3a3c;font-size:calc(18*var(--fu));font-weight:500;line-height:1.5}
 body.passenger-mode.docked #research-countdown #research-request-detail:empty{display:none!important}
 body.passenger-mode.docked #research-countdown #countdown-ring:not(#_a){display:block!important;grid-column:1;position:static;width:auto;height:auto;margin:0}
 body.passenger-mode.docked #research-countdown #countdown-ring svg{display:none!important}
-body.passenger-mode.docked #research-countdown #research-countdown-number:not(#_a){position:static!important;display:block!important;color:#0071e3;font-size:calc(96*var(--fu));font-weight:800;line-height:1!important;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+body.passenger-mode.docked #research-countdown #research-countdown-number:not(#_a){position:static!important;display:block!important;color:var(--fixed-accent,#0071e3);font-size:calc(96*var(--fu));font-weight:800;line-height:1!important;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 body.passenger-mode.docked #research-countdown>p#research-countdown-unit:not(#_a){display:block!important;grid-column:2;color:#3a3a3c;font-size:calc(24*var(--fu));font-weight:600;letter-spacing:-.02em}
 body.passenger-mode.docked #research-countdown #countdown-bar:not(#_a){display:block;height:calc(8*var(--u));margin:calc(28*var(--u)) 0 calc(36*var(--u));overflow:hidden;border-radius:999px;background:#e3e3e6}
-body.passenger-mode.docked #countdown-bar b{display:block;width:100%;height:100%;border-radius:inherit;background:#3d6ae1;transition:width .25s linear}
+body.passenger-mode.docked #countdown-bar b{display:block;width:100%;height:100%;border-radius:inherit;background:var(--fixed-accent,#3d6ae1);transition:width .25s linear}
 body.passenger-mode.docked #research-countdown #research-pending-cancel:not(#_a){min-height:calc(41*var(--px));padding:0;border:0;border-radius:calc(9*var(--px));background:#d9d9d9;color:#8f8f8f;font:600 calc(21*var(--fu)) Pretendard,Arial,sans-serif;cursor:pointer}
 body.passenger-mode.docked #research-countdown #research-pending-cancel:active{transform:scale(.99)}
 @media(prefers-reduced-motion:reduce){#countdown-bar b{transition:none}}
@@ -664,18 +660,6 @@ body.passenger-mode.docked #choice-countdown:not([hidden]):not(#_a){background:#
 body.passenger-mode.docked #choice-countdown .cc-bar{background:rgba(61,106,225,.12)}
 body.passenger-mode.docked #choice-countdown .cc-copy b{color:#3d6ae1}
 body.passenger-mode.docked #cc-undo:not(#_a){border-radius:calc(10*var(--u));background:#e8e8e8;color:#3a3a3c;font-weight:600;box-shadow:none}
-
-#stop-confirm .stop-ask{display:block;margin:0 0 40px;color:#ff3b30;font-size:16px;font-weight:500}
-body.passenger-mode.docked #stop-confirm:not(#_a){width:calc(708*var(--u));padding:calc(40*var(--u)) calc(41*var(--u)) calc(41*var(--u));border-radius:calc(17*var(--u));background:#f5f5f7;box-shadow:none}
-body.passenger-mode.docked #stop-confirm::backdrop{background:rgba(0,0,0,.28);-webkit-backdrop-filter:none;backdrop-filter:none}
-body.passenger-mode.docked #stop-confirm .stop-ask{margin:0 0 calc(64*var(--u));font-size:calc(18*var(--fu))}
-body.passenger-mode.docked #stop-confirm h2:not(#_a){margin:0 0 calc(8*var(--u));font-size:calc(26*var(--fu));font-weight:800;letter-spacing:-.03em}
-body.passenger-mode.docked #stop-confirm p:not(#_a){margin:0 0 calc(64*var(--u));color:#3a3a3c;font-size:calc(18*var(--fu));font-weight:500}
-body.passenger-mode.docked #stop-confirm .stop-actions:not(#_a){gap:calc(14*var(--u))}
-body.passenger-mode.docked #stop-confirm button:not(#_a){min-height:calc(41*var(--px));border-radius:calc(9*var(--px));font-size:calc(21*var(--fu));font-weight:600}
-body.passenger-mode.docked #stop-ok:not(#_a){order:-1;flex:2;background:#ff3b30;color:#fff}
-body.passenger-mode.docked #stop-cancel:not(#_a){flex:1;background:#d9d9d9;color:#8f8f8f}
-#stop-confirm button:focus:not(:focus-visible){outline:none}
 
 body.passenger-mode.docked #post-drive-survey label:has(input[type=radio]):not(#_a){border-radius:calc(17*var(--u))}
 body.passenger-mode.docked #post-drive-survey label:has(input:checked):not(#_a){background:#3d6ae1}
@@ -741,12 +725,13 @@ body.passenger-mode.docked #research-dialog #research-options .research-option:i
 body.passenger-mode.docked #research-dialog #research-options .research-option:is([data-counting],[data-held]) strong:not(#_a):not(#_b):not(#_c){color:#fff!important}
 body.passenger-mode.docked #research-dialog #research-options .research-option:is([data-counting],[data-held]) small:not(#_a):not(#_b):not(#_c){color:#fafafa!important}
 /* 3 s ring on the chosen card; the number counts down from the choice countdown */
-body.passenger-mode.docked #research-dialog #research-options .research-option[data-counting]::after{content:attr(data-left);position:absolute;right:calc(22*var(--px));bottom:calc(26*var(--px));width:var(--ring);height:var(--ring);display:grid;place-items:center;background:none;color:#efefef;font:500 var(--rp-fs-ring)/1 Pretendard,Arial,sans-serif;letter-spacing:calc(-.52*var(--px))}
+body.passenger-mode.docked #research-dialog #research-options .research-option[data-counting]::after,.fixed-request-ring[data-counting]::after{content:attr(data-left);position:absolute;right:calc(22*var(--px));bottom:calc(26*var(--px));width:var(--ring);height:var(--ring);display:grid;place-items:center;background:none;color:#efefef;font:500 var(--rp-fs-ring,26px)/1 Pretendard,Arial,sans-serif;letter-spacing:calc(-.52*var(--px,1px))}
 /* 3 s ring: same size, line and colour as the final ring, drained once over the timer. The number stays on ::after. */
 @property --ring-left{syntax:'<number>';inherits:false;initial-value:1}
 @keyframes ring-drain{from{--ring-left:1}to{--ring-left:0}}
-body.passenger-mode.docked #research-dialog #research-options .research-option[data-counting]::before{content:"";position:absolute;right:calc(22*var(--px));bottom:calc(26*var(--px));width:var(--ring);height:var(--ring);border-radius:50%;pointer-events:none;--ring-w:calc(3.75*var(--px));background:conic-gradient(#efefef calc(var(--ring-left)*360deg),rgba(195,195,195,.22) 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - var(--ring-w)),#000 calc(100% - var(--ring-w) + .5px));mask:radial-gradient(farthest-side,transparent calc(100% - var(--ring-w)),#000 calc(100% - var(--ring-w) + .5px));animation:ring-drain 3s linear var(--ring-delay,0s) forwards}
-@media(prefers-reduced-motion:reduce){body.passenger-mode.docked #research-dialog #research-options .research-option[data-counting]::before{display:none}}
+body.passenger-mode.docked #research-dialog #research-options .research-option[data-counting]::before,.fixed-request-ring[data-counting]::before{content:"";position:absolute;right:calc(22*var(--px));bottom:calc(26*var(--px));width:var(--ring,48px);height:var(--ring,48px);border-radius:50%;pointer-events:none;--ring-w:calc(3.75*var(--px,1px));background:conic-gradient(#efefef calc(var(--ring-left)*360deg),rgba(195,195,195,.22) 0);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - var(--ring-w)),#000 calc(100% - var(--ring-w) + .5px));mask:radial-gradient(farthest-side,transparent calc(100% - var(--ring-w)),#000 calc(100% - var(--ring-w) + .5px));animation:ring-drain 3s linear var(--ring-delay,0s) forwards}
+@media(prefers-reduced-motion:reduce){body.passenger-mode.docked #research-dialog #research-options .research-option[data-counting]::before,.fixed-request-ring[data-counting]::before{display:none}}
+.fixed-request-ring[data-counting]::before,.fixed-request-ring[data-counting]::after{inset:0;width:100%;height:100%}
 body.passenger-mode.docked #research-dialog #research-maintain.research-option:not([hidden]):not(#_a):not(#_b):not(#_c){display:flex!important;align-items:center!important;justify-content:center!important;width:calc(1095*var(--px))!important;height:var(--keep-h)!important;min-height:0!important;margin:calc(36*var(--px)) 0 0 calc(-.17*var(--px))!important;padding:0!important;border:0!important;border-radius:var(--card-r)!important;background:#c5c5c5!important;box-shadow:none!important}
 body.passenger-mode.docked #research-dialog #research-maintain strong:not(#_a):not(#_b):not(#_c){margin:0!important;padding:0!important;font-size:var(--rp-fs-keep)!important;font-weight:800!important;line-height:normal!important;color:#fff!important;letter-spacing:0!important}
 body.passenger-mode.docked #research-dialog #research-maintain :is(small,.effect){display:none!important}
@@ -826,7 +811,10 @@ body.passenger-mode.docked[data-profile=night] #research-dialog .midterm-info-ca
 body.passenger-mode.docked #now-playing.picked .np-art:not(#_a):not(#_b):not(#_c){background:var(--np-tint)!important}
 body.passenger-mode.docked #now-playing.picked .np-art svg{opacity:0}
 /* After-choice view inside the dialog (final 2008:6506 / 2008:6812): same type and positions as the ending */
-body.passenger-mode.docked.progress-view #research-dialog .research-dialog-content:not(#_a):not(#_b):not(#_c){display:none!important}
+body.passenger-mode.docked.experiment-off #research-dialog[data-help-receipt]:not([hidden]){display:block!important}
+#prog-summary>[hidden]{display:none!important}
+
+body.passenger-mode.docked.progress-view #research-dialog .research-dialog-content:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-dialog[data-help-receipt] .research-dialog-content:not(#_a):not(#_b):not(#_c){display:none!important}
 body.passenger-mode.docked #research-progress[hidden]{display:none!important}
 body.passenger-mode.docked #research-progress:not([hidden]){position:absolute;left:calc(106.8*var(--px));top:calc(373*var(--px));right:calc(48*var(--px));display:flex;flex-direction:column;align-items:flex-start}
 body.passenger-mode.docked #research-progress h2:not(#_a):not(#_b):not(#_c){margin:0!important;font-size:var(--rp-fs-end-title)!important;font-weight:700!important;line-height:calc(37.78*var(--px))!important;letter-spacing:calc(-.8*var(--px))!important;color:#171a20!important}
@@ -838,19 +826,20 @@ body.passenger-mode.docked #prog-summary dd:not(#_a):not(#_b):not(#_c){font-weig
 /* speed digits: Pretendard Medium as in final; -9px reproduces Figma's -6px tracking with the web font */
 body.passenger-mode.docked .speed:not(#_a):not(#_b):not(#_c){font-weight:500!important;letter-spacing:calc(-9*var(--px))!important}
 
-/* Pull-over confirm and the queued-request card (길가에 정차, 고객센터 연결). No final frame exists for these,
+/* Fixed-action countdown and the queued-request card (길가에 정차, 고객센터 연결). No final frame exists for these,
  * so they follow the right pane: label = "현재 상황과 차량의 판단" caption, heading = panel title, body = panel body,
  * buttons = "그냥 둘게요" height and corner. Sizes ride on --rp-* so they grow with --rp-text. Colours keep their meaning. */
 body.passenger-mode.docked{--pop-pad:calc(40*var(--px));--pop-gap-label:calc(12.23*var(--px));--pop-gap-title:calc(21.99*var(--px));--pop-gap-body:calc(36*var(--px))}
-body.passenger-mode.docked #stop-confirm:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown:not([hidden]):not(#_a):not(#_b):not(#_c){padding:var(--pop-pad)!important;border-radius:var(--card-r)!important}
-body.passenger-mode.docked #stop-confirm .stop-ask:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-countdown-label:not(#_a):not(#_b):not(#_c){margin:0 0 var(--pop-gap-label)!important;font-size:var(--rp-fs-caption)!important;font-weight:600!important;line-height:calc(29.73*var(--px))!important;letter-spacing:0!important}
-body.passenger-mode.docked #stop-confirm h2:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-request-name:not(#_a):not(#_b):not(#_c){margin:0 0 var(--pop-gap-title)!important;font-size:var(--rp-fs-title)!important;font-weight:800!important;line-height:calc(44.08*var(--px))!important;letter-spacing:-1px!important;color:#000!important}
+body.passenger-mode.docked .fixed-request-card:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown:not([hidden]):not(#_a):not(#_b):not(#_c){padding:var(--pop-pad)!important;border-radius:var(--card-r)!important}
+body.passenger-mode.docked .fixed-request-card .fixed-request-caption:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-countdown-label:not(#_a):not(#_b):not(#_c){margin:0 0 var(--pop-gap-label)!important;font-size:var(--rp-fs-caption)!important;font-weight:600!important;line-height:calc(29.73*var(--px))!important;letter-spacing:0!important}
+body.passenger-mode.docked .fixed-request-card h2:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-request-name:not(#_a):not(#_b):not(#_c){margin:0 0 var(--pop-gap-title)!important;font-size:var(--rp-fs-title)!important;font-weight:800!important;line-height:calc(44.08*var(--px))!important;letter-spacing:-1px!important;color:#000!important}
 body.passenger-mode.docked #research-countdown #research-request-name:not(#_a):not(#_b):not(#_c):has(+#research-request-detail:empty){margin-bottom:var(--pop-gap-body)!important}
-body.passenger-mode.docked #stop-confirm p:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-request-detail:not(#_a):not(#_b):not(#_c){margin:0 0 var(--pop-gap-body)!important;font-size:var(--rp-fs-body)!important;font-weight:700!important;line-height:calc(30*var(--px))!important;letter-spacing:-1px!important;color:#606067!important}
+body.passenger-mode.docked .fixed-request-card p:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-request-detail:not(#_a):not(#_b):not(#_c){margin:0 0 var(--pop-gap-body)!important;font-size:var(--rp-fs-body)!important;font-weight:700!important;line-height:calc(30*var(--px))!important;letter-spacing:-1px!important;color:#606067!important}
 body.passenger-mode.docked #research-countdown #research-countdown-number:not(#_a):not(#_b):not(#_c){font-size:calc(84*var(--px)*var(--rp-text))!important}
 body.passenger-mode.docked #research-countdown>p#research-countdown-unit:not(#_a):not(#_b):not(#_c){font-size:var(--rp-fs-body)!important;font-weight:700!important;letter-spacing:-1px!important;color:#606067!important}
 body.passenger-mode.docked #research-countdown #countdown-bar:not(#_a):not(#_b):not(#_c){height:calc(7*var(--px))!important;margin:calc(28*var(--px)) 0 var(--pop-gap-body)!important}
-body.passenger-mode.docked #stop-confirm button:not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-pending-cancel:not(#_a):not(#_b):not(#_c){height:var(--keep-h)!important;min-height:0!important;padding:0!important;border-radius:var(--card-r)!important;font-size:var(--rp-fs-keep)!important;font-weight:800!important;line-height:normal!important;letter-spacing:0!important}
+body.passenger-mode.docked .fixed-request-actions :is(#fixed-action-cancel,.fixed-request-timer):not(#_a):not(#_b):not(#_c),body.passenger-mode.docked #research-countdown #research-pending-cancel:not(#_a):not(#_b):not(#_c){height:var(--keep-h)!important;min-height:0!important;padding:0!important;border-radius:var(--card-r)!important;font-size:var(--rp-fs-keep)!important;font-weight:800!important;line-height:normal!important;letter-spacing:0!important}
+
 
 /* End of trial: a white layer fades over the whole screen (1.2 s), then one blue 설문하기 button fades in.
  * Blue, corner and weight follow the final 출발 button; height is 1.2 x 그냥 둘게요. */
