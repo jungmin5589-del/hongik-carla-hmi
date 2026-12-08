@@ -135,7 +135,7 @@ async function showQuestion(row){
   if(activeQuestion?.clearing)await activeQuestion.clearing;
   if(editing!==editor||!dialog.open||!row.field.isConnected||row.field.hidden)return;
   const selected=editor.rows.find(row=>row.question.id==='X3a')?.read();
-  const result=await request({owner:editor.owner,action:'show',trial_id:editor.id,question_id:question.id,question_trial_id:question.trial_id,wanted:selected},displayPath);
+  const result=await request({owner:editor.owner,action:'show',trial_id:editor.id,question_id:question.id,question_trial_id:question.trial_id,wanted:selected,gate_answer:editor.rows.find(row=>row.question.id===question.answer_when)?.read()},displayPath);
   activeQuestion={owner:editor.owner,question,presentationId:result.presentation_id};
   if(editing!==editor||!dialog.open||row.field.hidden)await clearQuestion();
  }catch(e){message=e.message}
@@ -247,7 +247,7 @@ function renderFields(questions,answers){
    const input=document.createElement('textarea');
    input.rows=3;input.maxLength=1000;input.value=value??'';
    input.setAttribute('aria-label',question.label);field.append(input);
-   read=()=>input.value.trim();
+   read=()=>input.value;
   }
   const row={question,field,read};
   if(editing.id){
@@ -268,9 +268,10 @@ function renderFields(questions,answers){
 function updateConditions(){
  const wants=editing.rows.find(row=>row.question.id==='X3a')?.read()==='yes';
  for(const {question,field} of editing.rows){
-  if(question.when!=='wanted')continue;
-  field.hidden=field.disabled=!wants;
-  if(!wants&&activeQuestion&&sameQuestion(activeQuestion.question,question))dismissQuestion();
+  if(question.when!=='wanted'&&!question.answer_when)continue;
+  const enabled=question.answer_when?editing.rows.find(row=>row.question.id===question.answer_when)?.read()==='yes':wants;
+  field.hidden=field.disabled=!enabled;
+  if(!enabled&&activeQuestion&&sameQuestion(activeQuestion.question,question))dismissQuestion();
  }
 }
 function readAnswers(validate=true){

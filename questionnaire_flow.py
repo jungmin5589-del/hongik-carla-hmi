@@ -6,7 +6,7 @@ from copy import copy
 from types import SimpleNamespace
 from uuid import uuid4
 
-from questionnaire_spec import SURVEY
+from questionnaire_spec import SURVEY, definitions
 from research_store import ResearchStore, utc
 from survey_store import read, schema, validate
 
@@ -74,6 +74,7 @@ def trials_for(store, owner):
 
 def facts(store, trial):
     opened, chose, selected, confirmed, executed = False, False, None, None, False
+    decision = None
     notice_s = press_s = None
     with store.db() as db:
         rows = db.execute('''SELECT event,action,elapsed_s,details FROM events WHERE trial_id=? AND event IN
@@ -95,21 +96,26 @@ def facts(store, trial):
                 press_s = seconds
         if name == 'navigation_study_choice' and (panel or historical):
             chose, selected = True, action
+            decision = action
             if press_s is None:
                 press_s = seconds
         if name == 'navigation_study_cancel' and (panel or historical) and action in (None, selected):
             selected = None
+            decision = None
         if name == 'navigation_execution_confirmed' and (panel or historical) and selected and action == selected:
             confirmed, selected = action, None
         if name == 'request_cancelled_before_execution' and action == confirmed:
             confirmed = None
+            decision = None
         if name == 'request_execution_started' and confirmed and action == confirmed:
             executed, confirmed = True, None
     prior = any(
         t['id'] != trial['id'] and t['profile'] == trial['profile'] and t['condition'] == 'AI_OFF'
         and t['finished_utc'] <= trial['created_utc'] for t in trials_for(store, trial['participant_id'])
     )
-    return dict(unopened=not opened, explainedOnly=opened and not chose,
+    return dict(unopened=not opened and not decision, explainedOnly=opened and not decision,
+                maintained=bool(decision and decision.removeprefix('study_') == 'maintain'),
+                responded=bool(decision and decision.removeprefix('study_') != 'maintain'),
                 intervened=bool(executed or confirmed or selected), offFirst=prior,
                 notice_s=notice_s, press_s=press_s)
 
@@ -129,7 +135,7 @@ def round_definition(store, trial_id, record=None, audience='tablet'):
         if version == 'post-drive-v2' and (design_only or old_answers.get('notice') in ('yes','no','unsure') or old_answers.get('fit') == 'na'):
             return SURVEY['legacy'][key]
         return schema(ai, version)
-    definition = SURVEY[key]
+    definition = definitions(record)[key]
     gates = facts(store, trial)
     gates['sawNotice'] = bool((record or {}).get('submitted_utc') and old_answers.get('O1a') == 'yes')
     known = old_answers if audience == 'tablet' else {}
@@ -175,7 +181,7 @@ def interview_answers(questions, all_questions, answers, previous):
     clean = {k: v for k, v in previous.items() if k not in ids}
     for q in questions:
         key, kind, trial_id = q['id'], q['kind'], q.get('trial_id')
-        if q.get('when') == 'wanted' and clean.get('X3a') != 'yes':
+        if (q.get('answer_when') and clean.get(q['answer_when']) != 'yes') or (q.get('when') == 'wanted' and clean.get('X3a') != 'yes'):
             continue
         value = answers.get(key)
         if trial_id:
@@ -183,8 +189,7 @@ def interview_answers(questions, all_questions, answers, previous):
         if value in (None, ''):
             continue
         if kind == 'text' and isinstance(value, str) and len(value) <= 1000:
-            value = value.strip()
-            if not value:
+            if not value.strip():
                 continue
         elif kind == 'yesno' and value in ('yes', 'no'):
             pass
@@ -203,9 +208,9 @@ def interview_answers(questions, all_questions, answers, previous):
     return clean
 
 
-def retrospective(store, trials):
+def retrospective(store, trials, record=None):
     questions = []
-    for question in SURVEY['retrospective']['questions']:
+    for question in definitions(record)['retrospective']['questions']:
         gate = question.get('when')
         if not gate:
             questions.append(question)
@@ -229,7 +234,8 @@ def questionnaires(bridge, body=None):
     store.flush_events()
     trials = trials_for(store, owner)
     ready = {1, 2, 3, 4} <= {t['round_index'] for t in trials}
-    closing = retrospective(store, trials) if ready else []
+    closing_record = read_scoped(store, owner, 'closing')
+    closing = retrospective(store, trials, closing_record) if ready else []
     if body is not None:
         if body.get('owner') != owner:
             raise ValueError('참가자가 바뀌었어요.')
@@ -241,7 +247,7 @@ def questionnaires(bridge, body=None):
             trial_id = trial['id']
             definition = round_definition(store, trial_id, read(store, trial_id), 'operator')
             previous = read_round(store, trial_id)
-            full = SURVEY['on' if trial['condition'] == 'AI_ON' else 'off']['questions']
+            full = definitions(read(store, trial_id))['on' if trial['condition'] == 'AI_ON' else 'off']['questions']
             answers = interview_answers(definition['questions'], full, body.get('answers'), (previous or {}).get('answers', {}))
             with store.db() as db:
                 db.execute('''INSERT INTO round_interviews VALUES(?,?,?,?,NULL)
@@ -250,7 +256,7 @@ def questionnaires(bridge, body=None):
                     (trial_id, definition['version'], json.dumps(answers, ensure_ascii=False), utc()))
             store.changed()
         elif action == 'save-closing' and ready:
-            definition = SURVEY['retrospective']
+            definition = definitions(closing_record)['retrospective']
             previous = read_scoped(store, owner, 'closing')
             answers = interview_answers(closing, definition['questions'], body.get('answers'), (previous or {}).get('answers', {}))
             write_scoped(store, owner, 'closing', owner, definition['version'], answers)
@@ -303,7 +309,7 @@ def interview_question(bridge, body=None, session_id=None):
     question_id = body.get('question_id') if body else active['answers']['question_id']
     question = next((q for q in definition['questions'] if q['id'] == question_id), None)
     if body:
-        if not question or (question.get('when') == 'wanted' and body.get('wanted') != 'yes'):
+        if not question or (question.get('when') == 'wanted' and body.get('wanted') != 'yes') or (question.get('answer_when') and body.get('gate_answer') != 'yes'):
             raise ValueError('표시할 수 있는 인터뷰 질문을 선택해 주세요.')
         token = uuid4().hex
         write_scoped(store, owner, 'display', token, definition['version'],
@@ -321,7 +327,7 @@ def final_survey(bridge, body=None):
         if body is not None:
             raise ValueError('현재 참가자가 제출한 회차를 확인해 주세요.')
         return dict(required=False)
-    definition = SURVEY['final']
+    definition = definitions(final)['final']
     if body is not None:
         if body.get('session_id') != final['record_id']:
             raise ValueError('마지막 설문을 다시 열어 주세요.')

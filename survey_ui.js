@@ -190,7 +190,8 @@ function render(){
     input.type='radio';input.name=q.id;input.value=value;
     input.disabled=done;
     input.checked=String(answers[q.id])===value;
-    row.append(input,document.createTextNode(label));field.append(row);
+    const text=document.createElement('span');text.textContent=q.scale_labels?.[Number(value)-1]||label;
+    row.append(input);if(q.scale_labels)row.append(value+' ');row.append(text);field.append(row);
    }
    if(q.kind==='five'||q.kind==='seven'){
     const note=document.createElement('small'),lo=document.createElement('span'),hi=document.createElement('span');
@@ -200,7 +201,7 @@ function render(){
     highLabel.textContent=q.ends?.[1]||'매우 그러함';
     lo.append('1 ',lowLabel);
     hi.append(q.kind==='seven'?'7 ':'5 ',highLabel);
-    note.append(lo,hi);field.append(note);
+    note.append(lo);if(q.mid_label){const mid=document.createElement('span'),text=document.createElement('span');text.textContent=q.mid_label;mid.append('4 ',text);note.append(mid)}note.append(hi);field.append(note);
    }
   }
   root.append(field);

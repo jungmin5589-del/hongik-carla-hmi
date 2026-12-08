@@ -1,6 +1,6 @@
 """Versioned post-drive questionnaire, joined to the private trial/event database."""
 import json
-from questionnaire_spec import SURVEY
+from questionnaire_spec import SURVEY, SURVEY_1207
 LEGACY='post-drive-v1'
 VERSION='post-drive-v2'
 CORE=[('situation','어떤 상황이라고 이해했나요?','text'),('emotion','주행 중 어떤 감정이 들었나요?','text'),('wanted_request','차량에 어떤 대응을 요청하고 싶었나요?','text'),('anxiety','얼마나 불안했나요?','seven'),('frustration','얼마나 답답했나요?','seven'),('control','상황을 조절할 수 있다고 느꼈나요?','seven'),('understanding','차량의 행동을 이해할 수 있었나요?','seven')]
@@ -120,7 +120,7 @@ def pending(bridge):
 def export_csv(store,date=None):
  import csv,io
  from research_store import safe_csv,experiment_date
- keys=list(dict.fromkeys([k for k,_,_ in CORE+ON]+[q['id'] for key in ('off','on') for section in (SURVEY[key],SURVEY['legacy'][key]) for q in section['questions']]+['O5a','O5b']))
+ keys=list(dict.fromkeys([k for k,_,_ in CORE+ON]+[q['id'] for key in ('off','on') for section in (SURVEY[key],SURVEY_1207[key],SURVEY['legacy'][key]) for q in section['questions']]+['O5a','O5b']))
  with store.lock,store.db() as db:
   rows=db.execute('SELECT s.*,t.profile,t.condition,t.language,t.started_utc,t.created_utc,p.name FROM surveys s JOIN trials t ON t.id=s.trial_id JOIN participants p ON p.id=t.participant_id ORDER BY s.saved_utc').fetchall()
  out=io.StringIO(newline='');w=csv.writer(out);w.writerow(['experiment_date','participant','trial_id','scenario','condition','language','schema_version','saved_utc','submitted_utc',*keys])

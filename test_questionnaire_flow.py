@@ -45,7 +45,7 @@ class QuestionnaireTests(TestCase):
         self.assertFalse(pending(self.bridge))
         return result
 
-    def test_panel_events_gate_interviews_and_o4b(self):
+    def test_panel_events_gate_interviews_and_expectation(self):
         trial = self.round(2, 'AI_ON', 'congestion')
         self.event(trial, 'navigation_study_open', source='hongik_tablet')
         self.event(trial, 'navigation_study_choice', source='text', input_source='text', choice='study_widen')
@@ -56,8 +56,8 @@ class QuestionnaireTests(TestCase):
         self.assertNotIn('O4b', [q['id'] for q in current(self.bridge)['schema']['questions']])
         self.event(trial, 'navigation_study_choice', source='hongik_tablet', choice='study_widen')
         record = self.submit()['record']
-        self.assertEqual(record['schema_version'], '2026-12-07b')
-        self.assertEqual(record['answers']['O4b'], 7)
+        self.assertEqual(record['schema_version'], '2026-12-09')
+        self.assertEqual(record['answers']['O8_expectation'], 7)
         with self.assertRaises(ValueError):
             interview_question(self.bridge, dict(action='show', owner=self.owner, trial_id=trial, question_id='O3'))
         shown = interview_question(self.bridge, dict(action='show', owner=self.owner, trial_id=trial, question_id='O4a'))
@@ -79,10 +79,8 @@ class QuestionnaireTests(TestCase):
             self.submit()
         operator = questionnaires(self.bridge)
         self.assertTrue(operator['closing']['ready'])
-        rank = next(q for q in operator['closing']['questions'] if q['id'] == 'I2')
-        self.assertEqual(len(rank['options']), 2)
-        self.assertNotIn('I3', {q['id'] for q in operator['closing']['questions']})
-        self.post('save-closing', answers={'I2': rank['options']})
+        self.assertEqual([q['id'] for q in operator['closing']['questions']], [f'C{n}' for n in range(1,7)])
+        self.post('save-closing', answers={'C1': '두 상황의 감정 차이 / feelings / 感受'})
         self.post('start-final')
         pack = final_survey(self.bridge)
         answers = {q['id']: 7 for q in pack['schema']['questions']}
@@ -96,6 +94,59 @@ class QuestionnaireTests(TestCase):
         self.assertIn('F9', (Path(backup)/'interviews.csv').read_text(encoding='utf-8-sig'))
         self.assertEqual(self.store.list()['counts']['trials'], 0)
 
+
+    def test_figma_counts_and_all_interview_branches(self):
+        for index,profile in ((1,'congestion'),(2,'night')):
+            trial=self.round(index,'AI_ON',profile)
+            self.assertEqual(len(current(self.bridge)['schema']['questions']),8)
+            def ids():
+                return {q['id'] for q in questionnaires(self.bridge)['trials'][-1]['schema']['questions']}
+            self.assertIn('O2',ids())
+            self.event(trial,'navigation_study_open',source='hongik_tablet')
+            self.assertTrue({'O3_open','O3'} <= ids())
+            self.assertNotIn('O2',ids())
+            self.event(trial,'navigation_study_choice',source='hongik_tablet',choice='study_maintain')
+            self.assertIn('O_keep',ids());self.assertNotIn('O4a',ids())
+            self.event(trial,'navigation_study_choice',source='hongik_tablet',choice='study_widen')
+            self.assertTrue({'O4a','O4c','O4_actual','O4_other'} <= ids())
+            self.assertNotIn('O_keep',ids())
+            self.event(trial,'navigation_study_cancel',source='hongik_tablet',choice='study_widen')
+            self.assertIn('O3',ids());self.assertNotIn('O4a',ids())
+
+    def test_off_information_branch_and_raw_interview(self):
+        trial=self.round(1,'AI_OFF','congestion')
+        self.assertEqual(len(current(self.bridge)['schema']['questions']),4)
+        self.submit()
+        raw='  참가자 원문 / exact words / 原文  '
+        self.post('save-round',trial_id=trial,answers={'X3a':'no','X4':'hidden','X7a':'yes','X7b':raw,'X7c':'이유'})
+        from questionnaire_flow import read_round
+        record=read_round(self.store,trial)
+        self.assertNotIn('X4',record['answers']);self.assertEqual(record['answers']['X7b'],raw)
+        with self.assertRaises(ValueError):
+            interview_question(self.bridge,dict(action='show',owner=self.owner,trial_id=trial,question_id='X7b',gate_answer='no'))
+        shown=interview_question(self.bridge,dict(action='show',owner=self.owner,trial_id=trial,question_id='X7b',gate_answer='yes'))
+        self.assertTrue(shown['presentation_id'])
+
+    def test_old_questionnaire_keeps_wording_scale_and_answers(self):
+        import json
+        trial=self.round(1,'AI_ON','night')
+        self.event(trial,'navigation_study_choice',source='hongik_tablet',choice='study_widen')
+        self.submit()
+        with self.store.db() as db:
+            db.execute("UPDATE surveys SET schema_version='2026-12-07b',answers=? WHERE trial_id=?",
+                       (json.dumps({'O4b':6,'O1a':'yes','O6a':4}),trial))
+        pack=current(self.bridge)
+        self.assertEqual(pack['schema']['version'],'2026-12-07b')
+        q=next(q for q in pack['schema']['questions'] if q['id']=='O4b')
+        self.assertEqual(q['label'],'고르신 대응이 원래 하고 싶던 것과 얼마나 비슷했나요?')
+        self.assertNotIn('O8_expectation',pack['record']['answers'])
+        csv=self.store.export_csv('surveys').decode('utf-8-sig')
+        self.assertIn('O4b',csv);self.assertIn('O8_expectation',csv)
+        from questionnaire_flow import write_scoped,final_survey
+        write_scoped(self.store,self.owner,'final','old-final','2026-12-07b',{'F1':3},True)
+        final=final_survey(self.bridge)
+        self.assertEqual(final['schema']['questions'][0]['label'],'UI를 통해 현재 차량이 처한 상황을 쉽게 이해할 수 있었다.')
+        self.assertEqual(final['record']['answers'],{'F1':3})
 
     def test_slow_database_read_does_not_hold_vehicle_lock_and_freezes_scene(self):
         import threading

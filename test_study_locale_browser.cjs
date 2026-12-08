@@ -26,7 +26,7 @@ const scan=()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_
   const f=path.join(__dirname,p.startsWith('/vendor/')?'course_ui'+p:p.slice(1));return fs.existsSync(f)&&fs.statSync(f).isFile()?route.fulfill({path:f}):route.fulfill({status:204});
  });
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
- async function update(profile,lang){const copy=fixture.copy[profile];feed={connected:true,experiment:{index:profile==='night'?4:2,language:lang,ai_enabled:true,practice:false},research:{recording:true},session:{session_id:'fixture-'+round,stage:'running',navigation:{id:'nav-'+round,research_event:{condition:'B',active:true,pending:false,title:copy[0],situation:copy[1],vehicle_action:copy[2],options:fixture.options[profile],study:{phase:'idle'},outcome:{phase:'idle'}}}},nurec:{profile,speed_kph:30,scenario:{elapsed_s:120,completed:false}},ego:{speed_kmh:30},route:{remaining_m:2000},actors:[]};await page.evaluate(async()=>window.CockpitUpdate(await(await fetch('/api/state')).json()))}
+ async function update(profile,lang,active=true){const copy=fixture.copy[profile];feed={connected:true,experiment:{index:profile==='night'?4:2,language:lang,ai_enabled:true,practice:false},research:{recording:true},session:{session_id:'fixture-'+round,stage:'running',navigation:{id:'nav-'+round,research_event:{condition:'B',active,pending:false,title:copy[0],situation:copy[1],vehicle_action:copy[2],options:fixture.options[profile],study:{phase:'idle'},outcome:{phase:'idle'}}}},nurec:{profile,speed_kph:30,scenario:{elapsed_s:120,completed:false}},ego:{speed_kmh:30},route:{remaining_m:2000},actors:[]};await page.evaluate(async()=>window.CockpitUpdate(await(await fetch('/api/state')).json()))}
  for(const lang of ['en','zh'])for(const profile of ['congestion','night']){
   round++;await page.goto('https://locale.test/navigation?lang='+lang);await page.evaluate(()=>window.HongikLocale.ready);
   await update(profile,lang);await page.locator('#research-launch').evaluate(e=>e.click());await page.locator('#research-dialog').waitFor();
@@ -37,6 +37,23 @@ const scan=()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_
   await page.locator('[data-action="'+fixture.options[profile][0].action+'"]').click();await page.waitForTimeout(80);
   assert.deepEqual(await page.evaluate(scan),[],lang+' '+profile+' countdown');
   await page.locator('[data-action="'+fixture.options[profile][0].action+'"][data-counting]').waitFor();await page.locator('[data-action="'+fixture.options[profile][0].action+'"]').click();
+ }
+ // A customer-support countdown or receipt yields to a newly arriving situation.
+ for(const lang of ['ko','en','zh'])for(const receipt of [false,true]){
+  round++;await page.goto('https://locale.test/navigation?lang='+lang);await page.evaluate(()=>window.HongikLocale.ready);
+  await update('night',lang,false);
+  await page.locator('#footer-help').click();
+  await page.locator('#fixed-action-countdown').waitFor();
+  if(receipt)await page.locator('#research-dialog[data-help-receipt]').waitFor();
+  const commandsBefore=posts.length;
+  await update('night',lang,true);
+  await page.waitForFunction(()=>document.querySelector('#fixed-action-countdown').hidden&&document.querySelector('#research-dialog').hidden&&!document.body.classList.contains('help-yield'));
+  await page.locator('#situation-card').waitFor();
+  if(!receipt)assert(posts.slice(commandsBefore).some(x=>x.choice==='study_fixed_help'||x.action==='study_fixed_help_record'),'support request stays recorded during takeover');
+  await page.locator('#research-launch').evaluate(e=>e.click());await page.locator('#research-dialog').waitFor();
+  await page.waitForFunction(()=>!document.body.classList.contains('sc-big'));
+  assert.equal(await page.locator('#situation-card').isVisible(),false,'no duplicate lower-left card while panel is open');
+  if(lang!=='ko')assert.deepEqual(await page.evaluate(scan),[],lang+' takeover panel');
  }
  // Already-open Korean navigation follows a selection on the operator screen.
  await page.goto('https://locale.test/navigation?lang=ko');await update('night','ko');
@@ -51,5 +68,5 @@ const scan=()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_
  const button=operator.locator('#rounds button').nth(2);await button.click();
  await button.waitFor({state:'visible'});await operator.waitForFunction(()=>!document.querySelectorAll('#rounds button')[3].disabled,null,{timeout:2500});
  const selection=posts.find(p=>p.experiment_index===2);assert.equal(selection.language,'en');assert.equal(selection.open_navigation,true);
- assert.deepEqual(errors,[]);console.log('PASS EN/ZH S1/S2 cards and countdown, KO/EN/ZH live switch, new-round language, recording-on next-trial buttons with slow STT');
+ assert.deepEqual(errors,[]);console.log('PASS support takeover (countdown/receipt), hidden duplicate card, EN/ZH S1/S2 cards and countdown, KO/EN/ZH live switch, new-round language, recording-on next-trial buttons with slow STT');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

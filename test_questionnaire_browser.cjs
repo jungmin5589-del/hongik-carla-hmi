@@ -70,7 +70,8 @@ async function main() {
     await update();
     const roundIds = spec.on.questions.filter(q => q.audience === 'tablet').map(q => q.id);
     await page.locator('#post-drive-survey').waitFor();
-    assert.equal(await page.locator('[name=O4b]').count(), 7);
+    assert.equal(await page.locator('[name=O8_expectation]').count(), 7);
+    assert.equal(await page.locator('[name=O8_expectation]').count(),7);
     await answer(roundIds);
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#survey-thanks').isVisible(), true);
@@ -96,7 +97,7 @@ async function main() {
     await page.reload();await update();await page.locator('#survey-thanks').waitFor();
     assert.equal(await page.locator('#survey-form').isVisible(),false,'saved survey restores completion without resubmission');
     assert.deepEqual(errors, []);
-    console.log('PASS O4b seven points, waiting screen, oral prompt, next round and F1-F9');
+    console.log('PASS expectation seven labels, waiting screen, oral prompt, next round and F1-F9');
   } finally {
     await browser.close();
   }

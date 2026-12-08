@@ -599,4 +599,5 @@ PC와 연결된 뒤 다시 선택해 주세요.|Connect to the PC before choosin
 def strings(language):
     column = {'en': 1, 'zh': 2}[language]
     rows = (line.split('|') for line in ROWS.splitlines())
-    return {row[0]: row[column] for row in rows}
+    from questionnaire_translations_1209 import strings as questionnaire_strings
+    return {**{row[0]: row[column] for row in rows}, **questionnaire_strings(language)}

@@ -1,6 +1,6 @@
 """Approved passenger and operator questionnaires."""
 
-SURVEY = {'off': {'version': '2026-12-07b',
+SURVEY_1207 = {'off': {'version': '2026-12-07b',
          'questions': [{'id': 'X1',
                         'label': '방금 주행에서 무슨 일이 있었는지 말씀해 주세요.',
                         'kind': 'text',
@@ -291,3 +291,11 @@ SURVEY = {'off': {'version': '2026-12-07b',
                                    'label': '할 수 있었다면 차에게 뭐라고 했을 것 같나요? (참가자 말 그대로 적기)',
                                    'kind': 'text',
                                    'required': False}]}}}
+
+
+from questionnaire_1209 import CURRENT
+SURVEY = {**SURVEY_1207, **CURRENT}
+
+def definitions(record=None):
+    version = (record or {}).get('schema_version', '')
+    return SURVEY_1207 if version and version != '2026-12-09' else SURVEY
