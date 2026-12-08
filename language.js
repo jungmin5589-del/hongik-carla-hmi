@@ -12,16 +12,22 @@
   if(pack.strings[input])return pack.strings[input];
   const normalized=input.replace(/\s+/g,' ').trim();if(pack.strings[normalized])return pack.strings[normalized];
   const trimmed=input.trim();if(pack.strings[trimmed])return input.replace(trimmed,pack.strings[trimmed]);
+  // Run the number patterns on the collapsed text too (a no-break space in 약&nbsp;5분).
+  if(normalized!==input){const out=t(normalized);if(out!==normalized)return input.match(/^\s*/)[0]+out+input.match(/\s*$/)[0]}
   let m;
-  if((m=input.match(/^(\d+)초 뒤에 실행해요$/)))return lang==='zh'?`${m[1]}秒后执行`:`Executing in ${m[1]} seconds`;
   if((m=input.match(/^카드 (\d+)장의 순위를 모두 정해 주세요\.$/)))return lang==='zh'?`请为全部${m[1]}张卡片排序。`:`Rank all ${m[1]} cards.`;
   if((m=input.match(/^(\d+)위$/)))return lang==='zh'?`第${m[1]}位`:`Rank ${m[1]}`;
   if((m=input.match(/^주행 (\d+)$/)))return lang==='zh'?`第${m[1]}轮行驶`:`Drive ${m[1]}`;
 
   if((m=input.match(/^연습[\s,]*(\d+)분(?: (준비 중))?$/)))return lang==='zh'?'练习 · '+m[1]+'分钟'+(m[2]?' · 准备中':''):'Practice · '+m[1]+' min'+(m[2]?' · Preparing':'');
   if((m=input.match(/^주행 중 (\d+)분 (\d+)초$/)))return lang==='zh'?'行驶中 '+m[1]+'分 '+m[2]+'秒':'Driving '+m[1]+'m '+m[2]+'s';
-  if((m=input.match(/^코드 유효 시간 (\d+)초 · 만료 시 자동 갱신$/)))return lang==='zh'?'连接码剩余 '+m[1]+' 秒 · 到期自动更新':'Code expires in '+m[1]+' s · renews automatically';
+  if((m=input.match(/^코드 유효 시간 (\d+)초(?: ·|,) 만료 시 자동 갱신$/)))return lang==='zh'?'连接码剩余 '+m[1]+' 秒 · 到期自动更新':'Code expires in '+m[1]+' s · renews automatically';
 
+  if((m=input.match(/^현재 시각 (\d{1,2}:\d{2})$/)))return (lang==='zh'?'当前时间 ':'Time ')+m[1];
+  if((m=input.match(/^도착 예정 시각 (\d{1,2}:\d{2})$/)))return (lang==='zh'?'预计到达 ':'Arrival ')+m[1];
+  if((m=input.match(/^(\d+)초 뒤에 실행해요$/)))return lang==='zh'?m[1]+' 秒后执行':'Starts in '+m[1]+' s';
+  if((m=input.match(/^예상: (.+)$/))){const rest=t(m[1]);if(!hasKorean(rest))return (lang==='zh'?'预计：':'Expected: ')+rest}
+  if((m=input.match(/^현재 속도 ([\d.]+) km\/h · 왼쪽 차로 주행$/)))return lang==='zh'?`当前速度 ${m[1]} km/h · 在左侧车道行驶`:`Speed ${m[1]} km/h · in the left lane`;
   if((m=input.match(/^약 (\d+)분$/)))return lang==='zh'?`约 ${m[1]} 分钟`:`About ${m[1]} min`;
   if((m=input.match(/^남은 시간 약 (\d+)분$/)))return lang==='zh'?`剩余约 ${m[1]} 分钟`:`About ${m[1]} min remaining`;
   if((m=input.match(/^(\d{2}:\d{2}) 도착$/)))return lang==='zh'?`预计 ${m[1]} 到达`:`Arrival at ${m[1]}`;
@@ -55,8 +61,13 @@
   if((m=input.match(/^(\d+)\s*대 \/ 명$/)))return `${m[1]} vehicles / people`;
   if((m=input.match(/^(\d+)\s*분$/)))return `${m[1]} min`;
   if(/\d+곡/.test(input))return t(input.replace(/(\d+)곡/g,'$1 tracks'));
+  if(/약 [\d.]+ ?(?:km|m)\b/.test(input)){const out=input.replace(/약 ([\d.]+) ?(km|m)\b/g,(_,n,u)=>lang==='zh'?`约 ${n} ${u==='km'?'公里':'米'}`:`about ${n} ${u}`);return hasKorean(out)?t(out):out}
+  // A line joined from known parts ("내 요청 · 대기") translates part by part.
+  if(input.includes(' · ')){const parts=input.split(' · ').map(part=>t(part));if(!parts.some(hasKorean))return parts.join(' · ')}
+  // Swap known phrases inside a longer sentence only when that clears every
+  // Korean word; a half-translated line reads worse than the original.
   let out=input;for(const [ko,en] of pieces)if(out.includes(ko))out=out.split(ko).join(en);
-  return out;
+  return hasKorean(out)?input:out;
  }
  function audioURL(key,koreanURL){
   if(lang==='zh')return (mobile?'/m/chinese-audio/':'/api/chinese-audio/')+encodeURIComponent(key)+'.wav';
@@ -110,9 +121,14 @@
  const attributes=['aria-label','title','alt','placeholder'];
  function textNode(node){
   if(node.nodeType!==3||node.parentElement?.closest('script,style,code,textarea,#tracks,[data-no-translate]'))return;
-  const old=originalTexts.get(node),source=old&&old.output===node.data?old.source:node.data;
+  // ko-typeset swaps spaces for no-break spaces in translated lines too. Compare without them, and leave a
+  // line it already glued alone, or the two observers would keep rewriting each other.
+  const nb=text=>text.replace(/\u00a0/g,' ');
+  const old=originalTexts.get(node),source=old&&nb(old.output)===nb(node.data)?old.source:node.data;
   if(!hasKorean(source))return;
-  const next=t(source);originalTexts.set(node,{source,output:next});if(next!==node.data)node.data=next;
+  const next=t(source);
+  if(nb(next)===nb(node.data)){originalTexts.set(node,{source,output:node.data});return}
+  originalTexts.set(node,{source,output:next});node.data=next;
  }
  function translateAttribute(node,name){
   if(node.closest('[data-no-translate]'))return;
