@@ -467,6 +467,134 @@ X3a에 예라고 답했을 때|If X3a was answered Yes|X3a回答“是”时
 참가자가 한 말 그대로 받아 적기|Record the participant’s exact words|逐字记录参与者的原话
 할 수 있었다면 차에게 뭐라고 했을 것 같나요? (참가자 말 그대로 적기)|What would you have said to the car if you could? (Record the participant’s exact words)|如果可以，您会对车说什么？（记录参与者原话）'''
 
+# Passenger screen copy from the design repo (i18n-extra) that the catalogs did not cover, plus the
+# short English footer labels (Pull over, Support). Keys the lab already translates keep the lab text.
+ROWS += '\n' + '''메인 홈|Home|主页
+‹ 메인 홈|‹ Home|‹ 主页
+요청하지 않음|No request|未提出请求
+인포테인먼트|Infotainment|信息娱乐
+주변 차량과 도로|Nearby vehicles and road|周围车辆和道路
+기어 D|Gear D|D 挡
+홍익대학교 서울캠퍼스 정문|Hongik University Seoul Campus, Main Gate|弘益大学首尔校区正门
+전방에 서행 차량으로 막혀 있어요|Slow vehicles are blocking the road ahead|前方被慢行车辆挡住了
+상향등을 한 번 깜빡여 전방 차량에 가속 신호를 보내요|Flashes the high beams once to ask the car ahead to speed up|闪一次远光灯，提示前车加速
+1차로 상태를 확인 후 차선을 변경했어요|Checked lane 1, then changed lanes|确认1车道情况后已变道
+앞차의 움직임이 불안정해 주의가 필요해요|The car ahead is moving unsteadily. Caution needed|前车行驶不稳，需要注意
+앞차에 경적을 한 번 울려 주의 알람을 전달했어요|Honked once to alert the car ahead|已鸣笛一次，提醒前车注意
+상향등을 두 번 점멸하고 주변 흐름을 확인했어요.|Flashed the high beams twice and checked the traffic around us.|已闪两次远光灯，并确认了周围车流。
+상향등을 두 번 점멸하고 주변 흐름을 확인합니다.|Flashing the high beams twice and checking the traffic around us.|闪两次远光灯，并确认周围车流。
+요청을 기록했어요|Request recorded|已记录请求
+이번 회차는 AI 안내가 꺼져 있어요.|AI guidance is off for this trial.|本轮已关闭AI提示。
+진행자가 회차를 중단해 차량을 정차하고 있어요.|The researcher ended this trial. The car is stopping.|研究人员已中止本轮，车辆正在停车。
+주행 상황을 살피고 있습니다|Monitoring the drive|正在观察行驶情况
+CARLA 도로와 차량을 준비하고 있어요.|Preparing the CARLA road and vehicles.|正在准备CARLA道路和车辆。
+화면을 표시했어요.|Screen shown.|已显示画面。
+경적 재생을 확인했어요.|Horn playback confirmed.|已确认鸣笛播放。
+표시된 필수 문항에 답해 주세요.|Please answer the required questions shown.|请回答显示的必答题。
+현재 결과에서 반복할 수 있는 요청이 없어요.|There is no request to repeat for this result.|当前结果没有可重复的请求。
+마지막 설문이 변경됐어요.|The final survey has changed.|最终问卷已更改。
+참가자가 바뀌었어요.|The participant has changed.|参与者已更换。
+참가자가 바뀌었어요. 화면을 다시 열어 주세요.|The participant has changed. Please reopen this screen.|参与者已更换，请重新打开此画面。
+현재 설문에 표시된 문항만 제출해 주세요.|Submit only the questions shown in this survey.|请只提交本问卷中显示的题目。
+주행 세션이 변경됐습니다.|The drive session has changed.|行驶会话已更改。
+확인할 요청이 없습니다.|There is no request to check.|没有需要确认的请求。
+주행이 끝났습니다. 처음으로 돌아간 뒤 다시 선택해 주세요.|The drive has ended. Go back to the start and choose again.|行驶已结束。请返回开头后重新选择。
+비상 정지 중에는 다시 출발할 수 없어요.|You cannot restart during an emergency stop.|紧急停车期间无法重新出发。
+연습에서는 온도 조절만 요청해 주세요.|In practice, only ask to change the temperature.|练习时请只请求调节温度。
+요청을 확인해 주세요.|Please check your request.|请确认您的请求。
+데모에서는 음성 인식을 쓸 수 없어요. 입력으로 요청해 주세요.|Voice input is not available in the demo. Please type your request.|演示版无法使用语音识别，请输入您的请求。
+데모 앨범|Demo album|演示专辑
+홍익이에게 묻기|Ask Hongiki|问弘益
+제한속도 미수신|No speed limit data|未收到限速信息
+주행 지도와 목적지 경로|Driving map and route|行驶地图和目的地路线
+내 위치로 이동|Go to my location|移动到我的位置
+지도 확대|Zoom in|放大地图
+지도 축소|Zoom out|缩小地图
+CARLA 실시간 차량 위치 · 목적지 랜드마크|CARLA live vehicle positions · destination landmark|CARLA 实时车辆位置 · 目的地地标
+연결 대기 · 안내 일시정지|Waiting for connection · guidance paused|等待连接 · 导航已暂停
+CARLA 도로 안내 · 시나리오 주행 경로가 우선됩니다.|CARLA road guidance · the scenario route comes first.|CARLA 道路导航 · 优先使用场景行驶路线。
+노트북, 태블릿|Laptop / tablet|笔记本电脑／平板
+다른 노트북, 태블릿 연결|Connect another laptop or tablet|连接另一台笔记本电脑或平板
+현재 회차: 참가자 기록 저장 중, 설문과 UX와 주행 신호를 같은 회차에 보관|Current trial: recording participant data, surveys, interactions and vehicle signals are saved together|当前轮次：正在记录参与者数据，问卷、交互及车辆信号按同一轮次保存
+현재 차량의 대응을 유지해요.|The car keeps its current response.|保持车辆当前的应对方式。
+주변 상황을 확인하고 있어요.|Checking the surroundings.|正在观察周围情况。
+이용을 마칠 수 있어요.|You can end the ride now.|可以结束本次行程。
+앞차|Vehicle ahead|前车
+차로|lane|车道
+연결 대기|Waiting for connection|等待连接
+왼쪽부터|from the left|从左起
+분|min|分钟
+초|sec|秒
+곡|tracks|首
+경로 안내|Route guidance|路线导航
+목적지 랜드마크|Destination landmark|目的地地标
+주행 중 · 목적지 랜드마크|Driving · destination landmark|行驶中 · 目的地地标
+종료|End|结束
+음소거|Mute|静音
+왼쪽 차로 주행|Driving in the left lane|在左侧车道行驶
+요청을 실행할까요?|Would you like to confirm this request?|要执行这个请求吗？
+실행 후에도 3초 안에 취소할 수 있어요.|You can still cancel within three seconds after confirmation.|执行后3秒内仍可取消。
+주변 확인 중|Checking the surroundings|正在确认周围情况
+서서히 정차 중|Slowing to a stop|正在缓慢停车
+차량이 정차했습니다.|The vehicle has stopped.|车辆已停车。
+주행 화면|Driving view|行驶画面
+목적지는 아직 설정하지 않았어요.|No destination has been set yet.|尚未设置目的地。
+주변 차량과 도로를 확인하세요.|Review the surrounding traffic and road.|请查看周围车辆和道路。
+경로를 따라 주행합니다.|Following the route.|沿路线行驶。
+경로를 따라 계속 주행|Continue along the route|沿路线继续行驶
+경로를 따라 이동|Following the route|沿路线行驶
+대응 방법 보기|View response choices|查看应对方式
+대응 완료|Response complete|应对完成
+대화 완료|Conversation complete|对话结束
+음악 목록 닫기|Close music library|关闭音乐列表
+켜기|Enable|开启
+끄기|Disable|关闭
+설정 열기|Open settings|打开设置
+주변 차량|Surrounding vehicle|周围车辆
+보행자|Pedestrian|行人
+앞 트럭|Truck ahead|前方卡车
+낙하물|Fallen object|掉落物
+갓길|Roadside|路肩
+정차 구역|Stopping area|停车区域
+주차 구역|Parking area|停车区
+차량 연결이 끊겼어요.|The vehicle connection was lost.|车辆连接已断开。
+PC와 연결된 뒤 다시 선택해 주세요.|Connect to the PC before choosing again.|连接电脑后请重新选择。
+목적지에 도착했습니다.|You have arrived at your destination.|已到达目的地。
+현재 주행에서 다시 요청해 주세요.|Please make the request again in the current drive.|请在当前行驶中重新请求。
+요청을 진행 중이에요.|A request is already in progress.|请求正在进行中。
+현재 상황을 먼저 확인해 주세요.|Review the current situation first.|请先查看当前情况。
+이 상황에서 제공하는 요청을 선택해 주세요.|Choose one of the requests available for this situation.|请选择此情况下提供的请求。
+선택한 요청을 진행하고 있어요. 취소하거나 결과를 확인해 주세요.|The selected request is in progress. Cancel it or review the outcome.|正在执行所选请求。您可以取消或查看结果。
+주행이 변경됐습니다. 현재 화면에서 다시 선택해 주세요.|The drive has changed. Make your selection again in the current screen.|行驶已变更，请在当前画面重新选择。
+대응 방법을 선택한 뒤 실행해 주세요.|Choose a response before confirming it.|请先选择应对方式再执行。
+주행 정보를 먼저 열어 주세요.|Open the driving information first.|请先打开行驶信息。
+대응 방법을 먼저 열어 주세요.|Open the response choices first.|请先打开应对选项。
+확인했습니다.|Acknowledged.|已确认。
+지원하지 않는 요청입니다.|This request is not supported.|不支持此请求。
+주행을 일시정지했습니다.|The drive has been paused.|行驶已暂停。
+실행 전 요청을 취소했어요.|The request was cancelled before execution.|已在执行前取消请求。
+이전 주행 화면에서 온 요청입니다. 현재 내비를 새로 열어 주세요.|This request came from an earlier drive. Reopen the current navigation screen.|此请求来自之前的行驶画面，请重新打开当前导航。
+차량 일시정지 · 마지막 수신 위치|Vehicle paused · last received position|车辆已暂停 · 最后收到的位置
+주행 제안을 선택하면 차량에 반영됩니다.|Confirmed requests are applied to the vehicle.|确认的请求会应用到车辆上。
+출발하면 재생됩니다|Plays after departure|出发后播放
+주행 중 재생|Playing while driving|行驶中播放
+소리 준비 중|Preparing audio|正在准备声音
+주행 소리 준비됨|Driving audio ready|行驶声音已就绪
+실제 주행 녹음 파일을 준비해 주세요|The recorded driving audio is not available.|没有可用的实际行驶录音
+차량의 대응 결과를 확인했어요.|The vehicle response has been checked.|已确认车辆的应对结果。
+지원 요청을 접수했어요. 차량 상태를 확인하며 안내를 기다려요.|The assistance request is registered. We are monitoring the vehicle while waiting for guidance.|已收到支援请求，正在查看车辆状态并等待指引。
+음성 안내가 꺼져 있어요.|Voice guidance is off.|语音导航已关闭。
+주변 정차 공간을 확인하고 감속해요.|Check for a stopping area and slow down.|确认附近的停车空间并减速。
+지원 요청을 전달하고 현재 차량 상태를 확인해요.|Send an assistance request and review the vehicle status.|发送支援请求并查看当前车辆状态。
+준비 중 문제가 생겼어요:|There was a problem preparing the drive:|准备时出现问题：
+상황 닫기|Close the situation|关闭情况
+차량에 연결되면 상황을 확인할 수 있어요.|Connect to the vehicle to review the situation.|连接车辆后即可查看情况。
+상황이 생기면 홍익이가 알려드릴게요.|Hongiki will indicate when a situation occurs.|出现情况时，弘益会提醒您。
+요청을 전달했어요. PC 주행 화면에서 결과를 확인해 주세요.|Your request was sent. Observe the response in the PC driving view.|请求已发送，请在电脑的行驶画面查看结果。
+전방 시야를 확인하며 주행하고 있어요.|Monitoring visibility ahead while driving.|正在确认前方视野并行驶。
+길가에 정차|Pull over|靠边停车
+고객센터 연결|Support|联系客服'''
+
 def strings(language):
     column = {'en': 1, 'zh': 2}[language]
     rows = (line.split('|') for line in ROWS.splitlines())

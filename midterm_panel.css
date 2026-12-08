@@ -862,3 +862,93 @@ input,textarea,select,[contenteditable="true"]{-webkit-touch-callout:default;-we
 html:not(.hmi-ready){background:#fff}
 html:not(.hmi-ready) body{visibility:hidden;animation:hmi-reveal 0s 3s forwards}
 @keyframes hmi-reveal{to{visibility:visible}}
+
+/* Footer pill buttons in English and Chinese. The final frame gave 길가에 정차 and 고객센터 연결 fixed widths sized for the
+   Korean labels with no side padding, so a longer label such as Contact support ran edge to edge (and a longer one would
+   wrap inside the 70 px pill). They now grow with the label, never narrower than the Korean frame, keep the same font
+   size in every language and stay on one line. The temperature and music block sits in the middle columns, clear of both. */
+body.passenger-mode.docked #footer-stop:not(#_a):not(#_b):not(#_c):not(#_d){width:auto!important;min-width:calc(143.54*var(--px))!important;padding:0 calc(20*var(--px))!important;white-space:nowrap}
+body.passenger-mode.docked #footer-help:not(#_a):not(#_b):not(#_c):not(#_d){width:auto!important;min-width:calc(160.18*var(--px))!important;padding:0 calc(20*var(--px))!important;white-space:nowrap}
+/* English only: Latin letters at the Korean pixel size read smaller (cap height sits below the Hangul syllable box), so
+   Pull over and Support get 1.12x at the same weight 700 to look the same size as 길가에 정차, 고객센터 연결. */
+html[lang=en] body.passenger-mode.docked :is(#footer-stop,#footer-help):not(#_a):not(#_b):not(#_c):not(#_d){font-size:calc(var(--fs-footer-btn)*1.12)!important;font-weight:700!important}
+
+/* Full-width drive view (2026-12-08). When the option pane has nothing to show, the drive view fills the width
+   between header and footer; the pane slides in from the right as soon as it has something (ready step, Hongiki's
+   options, choice countdown, a running request, help receipt, end summary). midterm_panel.js sets body.drive-full.
+   --pane-x is how far the pane sits past the right edge. #scene keeps the full screen width and stays centred in the
+   drive view, so the WebGL canvas never resizes during the slide (no blank frames) and the car stays in the middle. */
+@property --pane-x{syntax:'<length>';inherits:true;initial-value:0px}
+@property --drive-shift{syntax:'<length>';inherits:true;initial-value:0px}
+@property --drive-lift{syntax:'<length>';inherits:true;initial-value:0px}
+/* data-move says what started the change: the pane (both moves share its curve, so the road never doubles back) or
+   the situation card alone (the road eases aside with the card) */
+body.passenger-mode.docked{--pane-x:0px;transition:--pane-x .4s cubic-bezier(.22,1,.36,1),--drive-shift .4s cubic-bezier(.22,1,.36,1),--drive-lift .4s cubic-bezier(.22,1,.36,1)}
+body.passenger-mode.docked[data-move=card]{transition:--pane-x .4s cubic-bezier(.22,1,.36,1),--drive-shift .6s cubic-bezier(.65,0,.35,1),--drive-lift .5s cubic-bezier(.22,1,.36,1)}
+body.passenger-mode.docked.sc-aside[data-alert=c]{--drive-shift:calc(250*var(--px))}
+body.passenger-mode.docked.sc-aside[data-alert=d]{--drive-lift:calc(124*var(--px))}
+body.passenger-mode.docked.drive-full{--pane-x:60vw}
+body.passenger-mode.docked>main:not(#_a){grid-template-columns:calc(40% + var(--pane-x)) 1fr!important;overflow:clip}
+body.passenger-mode.docked .map-panel{position:absolute;top:0;right:0;bottom:0;width:60%;translate:var(--pane-x) 0}
+body.passenger-mode.docked #scene{inset:0 auto 0 50%;width:100vw;translate:calc(-50% - var(--drive-shift)) calc(0px - var(--drive-lift))}
+body.passenger-mode.docked.drive-full .visualization{border-right-color:transparent}
+/* the road canvas clears to white; when it moves aside or up, the strip it leaves matches it */
+body.passenger-mode.docked .visualization{background:#fff}
+body.passenger-mode.docked:not(.post-drive) :is(#research-dialog,#research-ending,#passenger-ready):not([hidden]){translate:var(--pane-x) 0}
+@media(prefers-reduced-motion:reduce){body.passenger-mode.docked:not(#_a){transition:none}}
+
+/* Situation card over the full-width view. A situation no longer opens the pane by itself: the card shows over the full
+   drive view and 가능한 액션 보기 opens the pane with the choices (the card goes away while the pane is open, see below).
+   midterm_panel.js sets body.sc-aside while the card is up on the full view (the road moves out of its way) and
+   body.sc-big for the large card layout. Two candidates, ?alert=c (default) or ?alert=d, remembered for the tab:
+   c  card on the right, vertically centred, where the pane will open. It slides in from the right while the road moves
+      left; on 가능한 액션 보기 the road carries on to the split position with the pane.
+   d  the frame's bottom card at 1.2x, the road lifted so the car sits above it. Entrance strength ?motion=1|2|3. */
+body.passenger-mode.docked #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){left:max(calc(24.49*var(--px)),calc((100% - 769.42*var(--px))/2))!important}
+body.passenger-mode.docked.sc-big #sc-title:not(#_a):not(#_b):not(#_c):not(#_d){left:0!important}
+body.passenger-mode.docked.sc-big #sc-body:not(#_a):not(#_b):not(#_c):not(#_d){white-space:normal!important;text-wrap:balance;overflow-wrap:break-word}
+/* c */
+body.passenger-mode.docked.sc-big[data-alert=c] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){--fs-sc-title:calc(22*var(--px));--fs-sc-body:calc(38*var(--px));--fs-sc-open:calc(24*var(--px));--sc-open-h:calc(80*var(--px));width:calc(600*var(--px))!important;padding:calc(44*var(--px))!important;border-radius:calc(32*var(--px))!important;left:55.66vw!important;right:auto!important;top:0!important;bottom:0!important;height:fit-content!important;margin:auto 0!important;align-items:stretch!important}
+body.passenger-mode.docked.sc-big[data-alert=c] :is(#sc-title,#sc-body):not(#_a):not(#_b):not(#_c):not(#_d){text-align:left!important}
+body.passenger-mode.docked.sc-big[data-alert=c] #sc-body:not(#_a):not(#_b):not(#_c):not(#_d){margin-top:calc(14*var(--px))!important;line-height:1.32!important;letter-spacing:-.02em!important}
+body.passenger-mode.docked.sc-big[data-alert=c] #sc-open:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){width:100%!important;margin-top:calc(36*var(--px))!important;border-radius:calc(40*var(--px))!important}
+body.passenger-mode.docked.sc-big[data-alert=c] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){animation:sc-c-in .6s cubic-bezier(.65,0,.35,1) both!important}
+@keyframes sc-c-in{from{opacity:0;transform:translateX(calc(64*var(--px)))}}
+/* d: every size is the frame's bottom card x1.2 */
+body.passenger-mode.docked.sc-big[data-alert=d] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){--fs-sc-title:calc(19.2*var(--px));--fs-sc-body:calc(26.23*var(--px));--fs-sc-open:calc(20.99*var(--px));--sc-open-w:calc(335.82*var(--px));--sc-open-h:calc(62.95*var(--px));width:calc(923.3*var(--px))!important;left:calc((100vw - 923.3*var(--px))/2)!important;bottom:calc(25.18*var(--px))!important;padding:calc(27.28*var(--px)) calc(24*var(--px)) calc(29.22*var(--px))!important;border-radius:calc(29.39*var(--px))!important;transform-origin:50% 100%}
+body.passenger-mode.docked.sc-big[data-alert=d] #sc-body:not(#_a):not(#_b):not(#_c):not(#_d){margin-top:calc(10.49*var(--px))!important;line-height:calc(38.04*var(--px))!important}
+body.passenger-mode.docked.sc-big[data-alert=d] #sc-open:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){margin-top:calc(23.09*var(--px))!important;border-radius:calc(31.49*var(--px))!important}
+body.passenger-mode.docked.sc-big[data-alert=d][data-motion="1"] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){animation:sc-d1 .55s both!important}
+body.passenger-mode.docked.sc-big[data-alert=d][data-motion="2"] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){animation:sc-d2 .65s both!important}
+body.passenger-mode.docked.sc-big[data-alert=d][data-motion="3"] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d){animation:sc-d3 .8s both!important}
+/* 1 spring: up fast, a little past, settle */
+@keyframes sc-d1{0%{opacity:0;transform:translateY(calc(140*var(--px)));animation-timing-function:cubic-bezier(.2,.8,.3,1)}55%{opacity:1;transform:translateY(calc(-12*var(--px)));animation-timing-function:ease-in-out}80%{transform:translateY(calc(4*var(--px)))}100%{opacity:1;transform:none}}
+/* 2 spring with a scale punch */
+@keyframes sc-d2{0%{opacity:0;transform:translateY(calc(170*var(--px))) scale(.86);animation-timing-function:cubic-bezier(.2,.8,.3,1)}45%{opacity:1;transform:translateY(calc(-18*var(--px))) scale(1.05);animation-timing-function:ease-in-out}65%{transform:translateY(calc(6*var(--px))) scale(.98)}82%{transform:translateY(calc(-2*var(--px))) scale(1.01)}100%{opacity:1;transform:none}}
+/* 3 pop past the spot, then a short shake */
+@keyframes sc-d3{0%{opacity:0;transform:translateY(calc(170*var(--px))) scale(.8);animation-timing-function:cubic-bezier(.2,.8,.3,1)}30%{opacity:1;transform:translateY(calc(-20*var(--px))) scale(1.08);animation-timing-function:ease-in-out}42%{transform:none}52%{transform:translateX(calc(-14*var(--px))) rotate(-1deg)}62%{transform:translateX(calc(12*var(--px))) rotate(.8deg)}72%{transform:translateX(calc(-8*var(--px)))}82%{transform:translateX(calc(5*var(--px)))}92%{transform:translateX(calc(-2*var(--px)))}100%{opacity:1;transform:none}}
+/* The option pane repeats the situation, so the card is not shown while the pane is open (12.08 evening). When the
+   pane comes in, the big card fades out in place (sc-out, both candidates, the pane slides over it); after that it is
+   hidden until the pane closes and the big card enters again. Positions use vw so the card holds still meanwhile. */
+body.passenger-mode.docked.sc-big #situation-card.sc-out:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){animation:sc-out .22s cubic-bezier(.4,0,1,1) forwards!important}
+@keyframes sc-out{to{opacity:0}}
+body.passenger-mode.docked:not(.drive-full):not(.sc-big) #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){display:none!important}
+@keyframes sc-fade{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){
+ body.passenger-mode.docked.sc-big[data-alert][data-motion] #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){animation:sc-fade .2s both!important}
+}
+
+/* Situation card text. ko-typeset's subtitle mode put a <br> in place of the space at its two-line break, and the final
+   frame hides <br> in the card and keeps the line from wrapping, so the two halves ran together (가고,왼쪽) and a longer
+   English sentence ran past the card. The card no longer asks for that <br>; the text wraps on its own, balanced. */
+body.passenger-mode.docked #sc-body:not(#_a):not(#_b):not(#_c):not(#_d){white-space:normal!important;text-wrap:balance;overflow-wrap:break-word}
+
+/* Chinese: word-break:keep-all (set for Korean all over this frame) also forbids breaks between Chinese characters, so a
+   sentence could only wrap at its commas and the situation card put a lone ， on its own line. Chinese breaks normally,
+   with strict line-break rules so punctuation never starts a line. */
+html[lang=zh] body.passenger-mode.docked *{word-break:normal!important;line-break:strict}
+/* A situation starting while the support ring or receipt is up: the support window fades out in 0.2 s
+   and the situation card waits for it (midterm_panel.js yieldHelp). Reduced motion skips the wait in JS. */
+body.passenger-mode.docked.help-yield #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f){display:none!important}
+body.help-yield #fixed-action-countdown.fx-leave:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e),body.passenger-mode.docked.help-yield #research-dialog[data-help-receipt]:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){animation:help-out .2s cubic-bezier(.4,0,1,1) forwards!important;pointer-events:none}
+@keyframes help-out{to{opacity:0}}
