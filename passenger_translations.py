@@ -593,6 +593,7 @@ PC와 연결된 뒤 다시 선택해 주세요.|Connect to the PC before choosin
 요청을 전달했어요. PC 주행 화면에서 결과를 확인해 주세요.|Your request was sent. Observe the response in the PC driving view.|请求已发送，请在电脑的行驶画面查看结果。
 전방 시야를 확인하며 주행하고 있어요.|Monitoring visibility ahead while driving.|正在确认前方视野并行驶。
 길가에 정차|Pull over|靠边停车
+어디로 갈까요?|Where would you like to go?|您想去哪里？
 고객센터 연결|Support|联系客服'''
 
 def strings(language):
