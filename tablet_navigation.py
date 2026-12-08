@@ -164,7 +164,7 @@ def post(h,gateway,body):
             if body.get('session_id')!=state.get('session'):raise ValueError('현재 주행에서 다시 요청해 주세요.')
             clean=body
         elif path=='/api/experiment/request':
-            if set(body)-{'session_id','text','source','execute','confirmation_token','cancel'} or body.get('session_id')!=state.get('session'):
+            if set(body)-{'session_id','text','source','execute','confirmation_token','cancel','language'} or body.get('session_id')!=state.get('session'):
                 raise ValueError('현재 주행에서 다시 요청해 주세요.')
             clean=body
         elif path=='/api/stt/transcribe':

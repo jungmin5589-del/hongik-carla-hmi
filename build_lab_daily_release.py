@@ -1,4 +1,4 @@
-"""Package the reviewed Dec 7 sources with existing approved delivery assets."""
+"""Package the reviewed Dec 8 sources with existing approved delivery assets."""
 import argparse,hashlib,json,shutil,subprocess,zipfile
 from pathlib import Path
 import sys
@@ -7,7 +7,7 @@ sys.path.insert(0,str(ROOT))
 from lab_final_release import permitted,history_hashes,hashes,digest,plan,DAILY_MOTION
 from repo_safety import allowed,check_content
 
-NAME='Hongik-Lab-v18-Anxiety-20261207'
+NAME='Hongik-Lab-v18-Anxiety-20261208'
 BRANCH='codex/lab-s1-s2-launch-audio-display'
 
 def build(output,bootstrap,bundle):
@@ -41,7 +41,7 @@ def build(output,bootstrap,bundle):
     for name in ('lab_final_release.py','apply_team_update.py','repo_safety.py','restore_s2_calm.py'):
         shutil.copy2(ROOT/name,release/name)
     shutil.copy2(ROOT/'LAB_DAILY_GUIDE.html',release/'00_READ_FIRST.html')
-    shutil.copy2(ROOT/'docs/DAILY-CHANGES-20261207-KO.md',release/'00_오늘변경사항.md')
+    shutil.copy2(ROOT/'docs/DAILY-CHANGES-20261208-KO.md',release/'00_오늘변경사항.md')
     items=[]
     for name,data in sorted(payload.items()):
         if not permitted(name,include_motion=True):raise ValueError('Unapproved payload: '+name)
@@ -50,7 +50,7 @@ def build(output,bootstrap,bundle):
         items.append(dict(path=name,size=len(data),sha256=digest(data),accepted_previous=sorted(accepted)))
     revision=(ROOT/'runtime_version.py').read_text().split('REVISION=')[1].strip().strip('"')
     commit=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()
-    manifest=dict(schema='hongik-lab-daily-v1',revision=revision,branch=BRANCH,date='2026-12-07',
+    manifest=dict(schema='hongik-lab-daily-v1',revision=revision,branch=BRANCH,date='2026-12-08',
         source_commit=commit,requires_existing_bundle=True,motion_default=False,
         reviewed_motion_paths=sorted(DAILY_MOTION),files=items)
     (release/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')

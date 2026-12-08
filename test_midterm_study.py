@@ -171,8 +171,8 @@ class MidtermTests(unittest.TestCase):
 
     def test_acknowledgement_delay_uses_current_interface_language(self):
         with patch('research_voice.intent_delay',return_value=6.) as delay:
-            self.sc.study.voice_language='zh';self.cmd('study_fixed_help')
-            delay.assert_called_once_with('support','zh')
+            self.sc.study.voice_language='zh';self.sc.study.schedule('widen',self.sc.session,direct=True)
+            delay.assert_called_once_with('widen','zh')
         self.assertEqual(self.sc.study.request_delay,6.)
 
     def test_passenger_option_starts_without_voice_wait(self):
@@ -224,9 +224,9 @@ class MidtermTests(unittest.TestCase):
         self.assertEqual(study.targets(30.,0.)[0],0.)
 
     def test_execution_uses_prepared_voice_metadata_without_disk_io(self):
-        self.sc.study.ack_delays={('zh','support'):6.};self.sc.study.voice_language='zh'
+        self.sc.study.ack_delays={('zh','widen'):6.};self.sc.study.voice_language='zh'
         with patch('research_voice.intent_delay',side_effect=AssertionError('No disk reads while moving')):
-            self.cmd('study_fixed_help')
+            self.sc.study.schedule('widen',self.sc.session,direct=True)
         self.assertEqual(self.sc.study.request_delay,6.)
 
     def test_widen_requires_measured_gap(self):

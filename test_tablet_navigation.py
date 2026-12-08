@@ -140,7 +140,7 @@ class TabletTests(unittest.TestCase):
                     self.assertEqual(self.client.post(self.url+'/api/select',json=invalid).status_code,400)
 
     def test_experiment_requests_and_speech_require_full_pairing(self):
-        body={'session_id':'s1','text':'거리 더 넓혀 줘','source':'text','execute':False}
+        body={'session_id':'s1','text':'거리 더 넓혀 줘','source':'text','execute':False,'language':'ko'}
         self.assertEqual(self.client.post(self.url+'/api/experiment/request',json=body).status_code,401)
         self.grant()
         with patch('tablet_navigation.backend',return_value=Response()) as forward:

@@ -7,8 +7,8 @@ const {chromium} = require('node:module').createRequire(path.join(require('node:
 
 async function main() {
   const python = process.env.HONGIK_TEST_PYTHON || 'python';
-  const spec = JSON.parse(execFileSync(python, ['-X', 'utf8', '-c',
-    'from questionnaire_spec import SURVEY; import json; print(json.dumps(SURVEY))'], {cwd: __dirname, encoding: 'utf8'}));
+  const spec = JSON.parse(execFileSync(python, ['-I', '-B', '-X', 'utf8', '-c',
+    'import sys;sys.path.insert(0,sys.argv[1]);from questionnaire_spec import SURVEY; import json; print(json.dumps(SURVEY))',__dirname], {cwd: __dirname, encoding: 'utf8'}));
   const browser = await chromium.launch({channel: 'msedge', headless: true});
   try {
     const page = await browser.newPage({viewport: {width: 2560, height: 1600}});
@@ -19,13 +19,15 @@ async function main() {
     await page.route('https://questionnaire.test/**', route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body:
-        '<body class="passenger-mode"><script src="/survey_ui.js"></script></body>'});
+        '<body class="passenger-mode"><script src="/touch_hangul.js"></script><script src="/touch_pinyin.js"></script><script src="/touch_keyboard.js"></script><script src="/survey_ui.js"></script></body>'});
+      if (['/touch_hangul.js','/touch_pinyin.js','/touch_keyboard.js'].includes(url.pathname)) return route.fulfill({path:path.join(__dirname,url.pathname.slice(1))});
       if (url.pathname === '/survey_ui.js') return route.fulfill({path: path.join(__dirname, 'survey_ui.js')});
       if (url.pathname === '/api/experiment/interview-question') return route.fulfill({json: {question: display}});
       if (url.pathname !== '/api/survey') return route.fulfill({status: 404});
       const closing = url.searchParams.get('scope') === 'final';
       if (closing && !final) return route.fulfill({json: {required: false}});
       const id = closing ? 'final-session' : session;
+      if(closing)assert(spec.final.questions.every(q=>q.kind==='seven'));
       const schema = closing ? spec.final : {...spec.on, questions: spec.on.questions.filter(q => q.audience === 'tablet')};
       const body = route.request().postDataJSON();
       if (body) {
@@ -68,7 +70,11 @@ async function main() {
     await answer(roundIds);
     final = true;
     await page.locator('[name=F1]').first().waitFor();
+    assert.equal(await page.locator('#post-drive-survey textarea').count(),0);
+    assert.equal(await page.locator('#post-drive-survey .touch-keyboard-open').count(),0);
+    assert.equal(await page.locator('#touch-keyboard').isVisible(),false);
     await answer(spec.final.questions.map(q => q.id));
+    assert.equal(await page.locator('#touch-keyboard').isVisible(),false);
     assert.equal(Object.keys(records['final-session'].answers).length, 9);
     assert.deepEqual(errors, []);
     console.log('PASS O4b seven points, waiting screen, oral prompt, next round and F1-F9');

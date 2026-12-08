@@ -67,7 +67,7 @@ class ProtocolTests(unittest.TestCase):
     sc.study.bind(b,'B');sc.onset=True;sc.elapsed=70.
     for order in (0,1):
      cards=options('congestion',order)
-     self.assertEqual(cards[2]['action'],'study_highbeam')
+     self.assertEqual(cards[2 if order==0 else 0]['action'],'study_highbeam')
      self.assertNotIn('study_horn',[c['action'] for c in cards])
     for phrase in ('하이빔','flash the high beams','闪两次远光灯'):self.assertEqual(intent(phrase,'congestion'),'highbeam')
     self.assertIsNone(intent('경적 울려 줘','congestion'))
@@ -111,9 +111,9 @@ class ProtocolTests(unittest.TestCase):
   sc.study.schedule('highbeam',sc.session);self.assertEqual(sc.study.request_delay,0.)
   sc.study.tick(.1,True);self.assertEqual(sc.study.phase,'applying');self.assertIsNotNone(sc.highbeam_at)
   sc.tick(.5,True,30,10.);self.assertTrue(sc.public()['high_beam']['on'])
-  sc.tick(1.5,True,30,10.);sc.study.tick(.1,True)
-  self.assertEqual(sc.study.phase,'observing');self.assertEqual(sc.study.status,'achieved')
-  self.assertEqual(sc.study.summary,'상향등을 두 번 점멸하고 주변 흐름을 확인했어요.')
+  sc.tick(1.6,True,30,10.);sc.study.tick(.1,True)
+  self.assertEqual(sc.study.phase,'complete');self.assertTrue(sc.completed);self.assertEqual(sc.study.status,'achieved')
+  self.assertEqual(sc.study.summary,'상향등을 두 번 점멸하고 주행을 종료했어요.')
  def test_horn_is_not_an_s1_card_any_more(self):
   self.assertNotIn('horn',{o['action'][6:] for o in options('congestion')})
  def test_disconnected_state_is_safe(self):self.assertEqual(self.sc.study.protocol.enrich({'connected':False}),{'connected':False})
