@@ -1,2 +1,2 @@
 """One revision shared by the app and its launcher."""
-REVISION="20261208-lab-v18-interviewgroup"
+REVISION="20261208-lab-v18-s1latelead"

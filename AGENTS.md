@@ -28,3 +28,6 @@ runtime evidence on D; do not replicate them in the portfolio or GitHub.
 
 ## 2026-12-08 contact scope approval
 User approved excluding only contacts between two identified background fleet vehicles from the ego drive-stop guard. Keep direct ego contacts (including detected by another vehicle sensor), unknown/static contacts, lane departure, timing guards, motion limits and neutral shutdown unchanged. Record contact identities and scope; do not automatically resume a guarded trial.
+
+## 2026-12-08 S1 free-road approval
+User requires the original Town04 highway scenery, retaining the 90-second introduction and delaying the lead vehicle until afterwards. A generated bare straight road was rejected and must not be deployed. Maintain existing curve-speed protection; do not promise a constant 90 km/h through its curves. User also explicitly approved S1 introduction-only integral speed correction and a throttle command ceiling of 0.75 instead of 0.65 to achieve actual 90 km/h. Preserve the existing target-speed slew, collision/lane guards, emergency braking, motion output limits, and neutral shutdown. Disable the special cruise controller when a lead appears or another speed constraint applies. Validate with an isolated CARLA server and no motion sender before installation.

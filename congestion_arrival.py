@@ -6,7 +6,7 @@ def arrival_plan(vehicles,ego_s,ego_speed_kph):
     """Reserve rear lane slots; visible cars are never repositioned."""
     result=[]
     for lane in (-1,1,2):
-        fleet=sorted((v for v in vehicles if v.get('staged_intro') and
+        fleet=sorted((v for v in vehicles if v.get('staged_intro') and v['role'] in ('fast','truck') and
                       (-1 if v['role']=='fast' else v['formation_lane'])==lane),key=lambda v:v['flow_index'])
         offset=fleet[0]['offset'] if fleet else 0.
         occupied=[v['s'] for v in vehicles if not v.get('staged_intro') and not v.get('staged_fast') and abs(v['offset']-offset)<1.]
