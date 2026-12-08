@@ -16,7 +16,7 @@ async function main() {
   try {
     const page = await browser.newPage({viewport: {width: 2560, height: 1600}});
     const errors = [];
-    let session = 'round-1', display = null, final = false;
+    let session = 'round-1', display = null, final = false, backlog = true;
     const records = {};
     page.on('pageerror', error => errors.push(error.message));
     await page.route('https://questionnaire.test/**', route => {
@@ -31,6 +31,7 @@ async function main() {
       if (url.pathname === '/api/experiment/interview-question') return route.fulfill({json: {question: display}});
       if (url.pathname !== '/api/survey') return route.fulfill({status: 404});
       const closing = url.searchParams.get('scope') === 'final';
+      if(!closing&&backlog)return route.fulfill({json:{required:true,session_id:session,pending:true,pending_records:30000}});
       if (closing && !final) return route.fulfill({json: {required: false}});
       const id = closing ? 'final-session' : session;
       if(closing)assert(spec.final.questions.every(q=>q.kind==='seven'));
@@ -68,6 +69,10 @@ async function main() {
     }
     await page.goto('https://questionnaire.test/?lang='+language);await page.evaluate(()=>window.HongikLocale.ready);
     await update();
+    await page.waitForFunction(()=>document.getElementById('survey-save').textContent.length>10);
+    assert.equal(await page.locator('#post-drive-survey').isVisible(),true);
+    assert.equal(await page.locator('#survey-submit').isVisible(),false);
+    backlog=false;await update();
     const roundIds = spec.on.questions.filter(q => q.audience === 'tablet').map(q => q.id);
     await page.locator('#post-drive-survey').waitFor();
     assert.equal(await page.locator('[name=O8_expectation]').count(), 7);
@@ -97,7 +102,7 @@ async function main() {
     await page.reload();await update();await page.locator('#survey-thanks').waitFor();
     assert.equal(await page.locator('#survey-form').isVisible(),false,'saved survey restores completion without resubmission');
     assert.deepEqual(errors, []);
-    console.log('PASS expectation seven labels, waiting screen, oral prompt, next round and F1-F9');
+    console.log('PASS backlog recovery, expectation seven labels, waiting screen, oral prompt, next round and F1-F9');
   } finally {
     await browser.close();
   }

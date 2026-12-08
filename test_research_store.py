@@ -11,6 +11,12 @@ class ResearchTests(unittest.TestCase):
  def trial(self,name='P001'):
   self.store.participant(name);sc=SimpleNamespace(session='session1',elapsed=0,log=lambda *a,**k:None)
   self.store.attach(sc,'night','B','zh');self.store.start(sc.session);return sc
+ def test_collision_identity_and_guard_scope_are_retained(self):
+  sc=self.trial();sc.log('collision',source_actor_id=20,other_id=30,other_type='vehicle.truck',source_role='lead',other_role='truck',frame=400,impulse_ns=10.,peak_impulse_ns=12.,contact_callbacks=50,collision_scope='background',guarded=False,secret='must-not-export')
+  detail=json.loads(self.store.detail(sc.session)[-1]['details'])
+  self.assertEqual(detail['source_actor_id'],20);self.assertEqual(detail['other_id'],30)
+  self.assertEqual(detail['collision_scope'],'background');self.assertFalse(detail['guarded'])
+  self.assertEqual(detail['contact_callbacks'],50);self.assertNotIn('secret',detail)
  def test_choice_times_are_relative_to_start_and_onset_and_cancellations_remain(self):
   sc=self.trial();sc.elapsed=10;sc.log('scenario_onset');sc.elapsed=17.25;sc.log('navigation_study_choice',client_event={'choice':'study_horn','device':'must-not-export'})
   sc.elapsed=18;sc.log('navigation_study_cancel');sc.elapsed=20;sc.log('navigation_study_choice',client_event={'choice':'study_widen'})
@@ -114,6 +120,60 @@ class AsyncResearchTests(unittest.TestCase):
     finally:store.lock.release()
     thread.join();store.flush_events();row=store.detail(sc.session)[0]
     self.assertEqual(row['elapsed_s'],10.);self.assertEqual(row['wall_since_start_s'],11.)
+   finally:store.close()
+
+class BatchedResearchTests(unittest.TestCase):
+ def test_large_backlog_keeps_order_timestamps_and_completion_with_few_commits(self):
+  import threading,time
+  from contextlib import contextmanager
+  with tempfile.TemporaryDirectory() as folder:
+   store=ResearchStore(folder,start_worker=False)
+   store.participant('QA');sc=SimpleNamespace(session='batch',elapsed=0,log=lambda *a,**k:None)
+   store.attach(sc,'congestion','AI_ON')
+   for i in range(2048):store.event_queue.put((sc.session,'vehicle_signal_sample',i/25,{'speed_kph':i},None,('2026-12-08T00:00:00+00:00',float(i))))
+   store.event_queue.put((sc.session,'trial_completed',82.,{'reason':'complete'}))
+   connections=[];original=store.db
+   @contextmanager
+   def counted():
+    connections.append(1)
+    with original() as db:yield db
+   store.db=counted
+   store.event_worker=threading.Thread(target=store._events_loop,daemon=True);store.event_worker.start()
+   try:
+    self.assertTrue(store.flush_events(timeout=5))
+    self.assertLessEqual(len(connections),18)
+    rows=store.detail(sc.session);self.assertEqual(len(rows),2049)
+    self.assertEqual([r['elapsed_s'] for r in rows[:-1]],[i/25 for i in range(2048)])
+    self.assertEqual(rows[0]['utc'],'2026-12-08T00:00:00+00:00')
+    self.assertTrue(store.list()['trials'][0]['completed'])
+   finally:store.close()
+ def test_barrier_finishes_before_later_blocked_records(self):
+  import threading
+  with tempfile.TemporaryDirectory() as folder:
+   store=ResearchStore(folder,start_worker=False);barrier=threading.Event();release=threading.Event();entered=threading.Event()
+   store.event_queue.put(barrier);store.event_queue.put(('later','event',0,{}))
+   def block(*args):entered.set();release.wait(2)
+   store._write_event=block
+   store.event_worker=threading.Thread(target=store._events_loop,daemon=True);store.event_worker.start()
+   try:
+    self.assertTrue(entered.wait(1));self.assertTrue(barrier.is_set())
+    self.assertFalse(store.flush_events(timeout=.02))
+   finally:release.set();store.close()
+ def test_transient_database_failure_retries_without_losing_batch(self):
+  import threading
+  with tempfile.TemporaryDirectory() as folder:
+   store=ResearchStore(folder,start_worker=False);store.participant('QA')
+   sc=SimpleNamespace(session='retry',elapsed=0,log=lambda *a,**k:None);store.attach(sc,'night','AI_ON')
+   original=store._write_event;calls=[]
+   def fail_once(*args):
+    calls.append(1)
+    if len(calls)==1:raise sqlite3.OperationalError('temporary lock')
+    return original(*args)
+   store._write_event=fail_once
+   store.event_queue.put((sc.session,'trial_completed',2,{}))
+   store.event_worker=threading.Thread(target=store._events_loop,daemon=True);store.event_worker.start()
+   try:
+    self.assertTrue(store.flush_events(timeout=2));self.assertEqual(len(store.detail(sc.session)),1);self.assertEqual(store.error,'')
    finally:store.close()
 
 if __name__=='__main__':unittest.main()

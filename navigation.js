@@ -37,7 +37,7 @@
   if(s.outcome?.phase&&s.outcome.phase!=='idle')$('turn-instruction').textContent=s.completed?'주변 확인 · 정차 중':s.outcome.phase==='stopping'?'서서히 정차 중':'요청한 대응 진행 중';
   if(s.action==='overtake')$('turn-instruction').textContent=s.crash?.primary_collision_verified?'충돌 감지 · 차량 정지':s.feedback;
   $('nurec-status').textContent=n.phase!=='live'?'차량 연결 중':n.mode==='paused'?'정차 중':'주행 중';
-  $('nurec-start').disabled=n.phase!=='live'||s.completed||n.mode==='auto';$('nurec-pause').disabled=n.mode==='paused';depart.hidden=n.phase!=='live'||s.completed||n.mode==='auto';
+  $('nurec-start').disabled=n.phase!=='live'||s.completed||Boolean(n.drive_guard)||n.mode==='auto';$('nurec-pause').disabled=n.mode==='paused';depart.hidden=n.phase!=='live'||s.completed||Boolean(n.drive_guard)||n.mode==='auto';
   if(document.activeElement!==$('nurec-quality'))$('nurec-quality').value=n.quality;
  };
 })();

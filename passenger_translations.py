@@ -1,5 +1,8 @@
 """Passenger-facing copy shared by the English and Simplified Chinese catalogs."""
-ROWS = '''주행을 기다리고 있어요|Waiting to start driving|正在等待开始行驶
+ROWS = '''주행 중단|Drive interrupted|行驶已中断
+주행이 중단됐어요|The drive has been interrupted|行驶已中断
+진행자에게 알려 주세요. 관리자 화면에서 시나리오를 다시 준비해야 해요.|Please notify the researcher. The scenario must be prepared again on the operator screen.|请告知研究人员，需要在管理界面重新准备场景。
+주행을 기다리고 있어요|Waiting to start driving|正在等待开始行驶
 주행을 기다리고 있습니다|Waiting to start driving|正在等待开始行驶
 차량에 연결하고 있습니다.|Connecting to the vehicle.|正在连接车辆。
 5점: 요청과 대응의 적합성|5-point scale: request–response fit|5分量表：请求与应对的匹配程度

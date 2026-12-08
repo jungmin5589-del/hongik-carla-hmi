@@ -574,6 +574,7 @@ ready.innerHTML=`<div class="ready-card" role="dialog" aria-modal="true" aria-la
 <button type="button" class="go" disabled>출발</button></div>`;
 body.append(ready);
 const belt=ready.querySelector('.belt'),go=ready.querySelector('.go');
+const guardMessage=document.createElement('p');guardMessage.id='passenger-guard-message';guardMessage.hidden=true;ready.querySelector('.ready-card').append(guardMessage);
 belt.onclick=()=>{const on=belt.getAttribute('aria-pressed')!=='true';belt.setAttribute('aria-pressed',String(on));go.disabled=!on};
 go.onclick=()=>{go.disabled=true;$('passenger-depart')?.click()};
 
@@ -584,6 +585,7 @@ function state(data){
  const n=data.nurec||{},s=n.scenario||{},ev=data.session?.navigation?.research_event,off=body.classList.contains('experiment-off')||ev?.condition==='A';
  const departBtn=$('passenger-depart'),waiting=departBtn&&!departBtn.hidden;
  if(!data.connected)return ['waiting','차량 연결 중'];
+ if(n.drive_guard)return ['stopped','주행 중단'];
  if(waiting)return ['waiting','출발 대기'];
  const phase=ev?.outcome?.phase,study=ev?.study?.phase;
  if(s.completed||phase==='complete'||phase==='stopping')return ['stopped',phase==='stopping'?'정차하는 중':'정차 중'];
@@ -601,10 +603,15 @@ function update(data){
  trip.innerHTML=min&&!done?`<b>${clock(min)} 도착</b>남은 시간 약 ${min}분`:'';
  if($('route-eta'))$('route-eta').textContent=done?'도착':min?clock(min):'출발하면 계산해요';
  if($('route-time'))$('route-time').textContent=done?'0분':min?min+'분':'출발하면 계산해요';
- const departBtn=$('passenger-depart'),waiting=Boolean(departBtn&&!departBtn.hidden&&data.connected);
+ const departBtn=$('passenger-depart'),waiting=Boolean(departBtn&&!departBtn.hidden&&data.connected&&!data.nurec?.drive_guard);
+ const guard=Boolean(data.nurec?.drive_guard);
  const sid=data.session?.session_id||data.nurec?.scenario?.session||'';
  if(waiting&&readySession!==sid){readySession=sid;belt.setAttribute('aria-pressed','false');go.disabled=true}
- ready.hidden=!waiting||!body.classList.contains('passenger-mode');
+ ready.hidden=(!waiting&&!guard)||!body.classList.contains('passenger-mode');
+ $('ready-title').textContent=guard?'주행이 중단됐어요':'출발할까요?';
+ ready.querySelector('dl').hidden=belt.hidden=go.hidden=guard;
+ guardMessage.hidden=!guard;guardMessage.textContent=guard?'진행자에게 알려 주세요. 관리자 화면에서 시나리오를 다시 준비해야 해요.':'';
+ if(guard)go.disabled=true;
  $('ready-destination').textContent=$('route-name')?.textContent||'목적지';
  $('ready-time').textContent=min?'약 '+min+'분':'출발하면 계산해요';
  const stop=$('research-fixed-stop');if(stop&&waiting)stop.hidden=true;
@@ -862,7 +869,7 @@ function update(d){
  if(active){$('sc-title').textContent=ev.title||'';setSub($('sc-body'),ev.situation||ev.description||'');$('sc-open').hidden=dialogOpen}
  const waiting=!$('passenger-ready')?.hidden,ending=!$('research-ending')?.hidden;
  const survey=Boolean($('post-drive-survey')?.open),st=ev?.study?.phase,running=!off&&['queued','applying','observing','stopping'].includes(st);
- $('pane-title').hidden=off&&!waiting&&!ending&&!survey;$('pane-title').textContent=survey?'주행 후 설문':waiting?'출발 준비':ending?'주행 결과':'차량 주행 옵션 선택하기';
+ $('pane-title').hidden=off&&!waiting&&!ending&&!survey;$('pane-title').textContent=survey?'주행 후 설문':d.nurec?.drive_guard?'주행 중단':waiting?'출발 준비':ending?'주행 결과':'차량 주행 옵션 선택하기';
  let paneText=off||!active?'차가 경로를 따라 주행하고 있어요':'가능한 액션을 여기에서 고를 수 있어요';
  if(running){paneText=$('passenger-status')?.textContent||'요청을 진행하고 있어요';$('pane-open').textContent='진행 상황 보기'}else $('pane-open').textContent='가능한 액션 보기';
  setSub($('pane-copy'),paneText);

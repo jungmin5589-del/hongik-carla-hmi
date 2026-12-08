@@ -86,7 +86,9 @@ def current(bridge,body=None):
   if not store or owner!=scenario_owner(sc):
    raise ValueError('현재 참가자의 회차를 확인해 주세요.')
   if store:
-   store.flush_events()
+   if not store.flush_events(timeout=.5):
+    if body is not None:raise ValueError('주행 기록을 저장 중입니다. 입력한 답변은 화면에 유지됩니다. 잠시 후 다시 제출해 주세요.')
+    return dict(scope='round',session_id=sc.session,required=True,recording=registered,pending_records=store.event_queue.unfinished_tasks,pending=True)
    record=read(store,sc.session)
    definition=round_definition(store,sc.session,record)
    if body is not None:
@@ -103,7 +105,8 @@ def current(bridge,body=None):
   if practice:raise ValueError('연습에는 설문이 없어요.')
   clean=validate(body.get('answers'),ai,body.get('submit') is True,version)
   if registered:
-   bridge.research.flush_events();record=save(bridge.research,sc.session,clean,ai,body.get('submit') is True)
+   if not bridge.research.flush_events(timeout=.5):raise ValueError('주행 기록을 저장 중입니다. 잠시 후 다시 제출해 주세요.')
+   record=save(bridge.research,sc.session,clean,ai,body.get('submit') is True)
   else:
    from research_store import utc
    if not record or not record.get('submitted_utc'):

@@ -25,3 +25,6 @@ validation from image previews, mocked tests and participant research.
 Maintain the qualitative portfolio log at the user's Documents/ChatGPT/포토폴리오/
 portfolio-records/carla-passenger-hmi. Keep licensed source images and detailed
 runtime evidence on D; do not replicate them in the portfolio or GitHub.
+
+## 2026-12-08 contact scope approval
+User approved excluding only contacts between two identified background fleet vehicles from the ego drive-stop guard. Keep direct ego contacts (including detected by another vehicle sensor), unknown/static contacts, lane departure, timing guards, motion limits and neutral shutdown unchanged. Record contact identities and scope; do not automatically resume a guarded trial.

@@ -97,34 +97,37 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_event_once ON events(trial_id,json_extract(
             if row and not row['started_utc']:
                 db.execute('UPDATE trials SET started_utc=? WHERE id=?',(utc(),session))
                 self.heartbeat[session]=time.monotonic();self.changed()
-    def event(self,session,event,elapsed,extra,labels=None,occurred=None):
+    def event(self,*entry):
+        with self.lock,self.db() as db:self._write_event(db,*entry)
+        self.changed()
+    def _write_event(self,db,session,event,elapsed,extra,labels=None,occurred=None):
         recorded_utc,recorded_monotonic=occurred or (utc(),time.monotonic())
         labels=labels or {};details=extra.get('client_event') or {}
         action=extra.get('action') or details.get('choice')
         # Store only study meaning, not tokens, browser/device IDs or world coordinates.
         approved={key:extra[key] for key in ('status','condition','summary','count','repeat_count','reason','trial_key','index','practice','ai_enabled','option_order','speed_kph','gap_m','lane_error_m','lane_offset_m','steering_command','collisions','request_phase') if key in extra}
+        if event=='collision':
+            for key in ('source_actor_id','other_id','other_type','source_role','other_role','frame','impulse_ns','peak_impulse_ns','contact_callbacks','collision_scope','guarded'):
+                if key in extra:approved[key]=extra[key]
         for key in ('phase','options_visible','event_visible','input_source','transcript','source','reason','remaining_s','auto','to'):
             if key in details:approved[key]=details[key]
         for key in ('ux','driving'):
             if isinstance(extra.get(key),dict):approved[key]=extra[key]
         if event=='navigation_study_choice' and 'input_source' not in approved:approved['input_source']='phrase'
-        with self.lock,self.db() as db:
-            trial=db.execute('SELECT * FROM trials WHERE id=?',(session,)).fetchone()
-            if not trial:return
-            onset=trial['onset_s']
-            if event in ('scenario_onset','weaving_started') and onset is None:
-                onset=float(elapsed);db.execute('UPDATE trials SET onset_s=? WHERE id=?',(onset,session))
-            canonical=action if action and action.startswith('study_') else 'study_'+action if action else None
-            label=labels.get(canonical,canonical or '')
-            wall=recorded_monotonic-self.heartbeat[session] if session in self.heartbeat else None
-            db.execute('INSERT OR IGNORE INTO events(trial_id,utc,elapsed_s,since_onset_s,wall_since_start_s,event,action,label,details) VALUES(?,?,?,?,?,?,?,?,?)',
-                (session,recorded_utc,float(elapsed),None if onset is None else float(elapsed)-onset,wall,event,canonical,label,json.dumps(approved,ensure_ascii=False)))
-            if event=='navigation_study_choice':db.execute('UPDATE trials SET selected_s=COALESCE(selected_s,?),last_action=? WHERE id=?',(elapsed,canonical,session))
-            if event=='navigation_execution_confirmed':db.execute('UPDATE trials SET executed_s=COALESCE(executed_s,?),last_action=? WHERE id=?',(elapsed,canonical,session))
-            if event in ('request_completed','outcome_trial_completed','trial_completed'):
-                db.execute('UPDATE trials SET completed=1,finished_utc=?,result=? WHERE id=?',(recorded_utc,extra.get('status') or extra.get('reason') or 'complete',session))
-            if event=='vehicle_signal_sample':self.dirty=True  # periodic mirror; avoid exporting the DB on every sample
-            else:self.changed()
+        trial=db.execute('SELECT * FROM trials WHERE id=?',(session,)).fetchone()
+        if not trial:return
+        onset=trial['onset_s']
+        if event in ('scenario_onset','weaving_started') and onset is None:
+            onset=float(elapsed);db.execute('UPDATE trials SET onset_s=? WHERE id=?',(onset,session))
+        canonical=action if action and action.startswith('study_') else 'study_'+action if action else None
+        label=labels.get(canonical,canonical or '')
+        wall=recorded_monotonic-self.heartbeat[session] if session in self.heartbeat else None
+        db.execute('INSERT OR IGNORE INTO events(trial_id,utc,elapsed_s,since_onset_s,wall_since_start_s,event,action,label,details) VALUES(?,?,?,?,?,?,?,?,?)',
+            (session,recorded_utc,float(elapsed),None if onset is None else float(elapsed)-onset,wall,event,canonical,label,json.dumps(approved,ensure_ascii=False)))
+        if event=='navigation_study_choice':db.execute('UPDATE trials SET selected_s=COALESCE(selected_s,?),last_action=? WHERE id=?',(elapsed,canonical,session))
+        if event=='navigation_execution_confirmed':db.execute('UPDATE trials SET executed_s=COALESCE(executed_s,?),last_action=? WHERE id=?',(elapsed,canonical,session))
+        if event in ('request_completed','outcome_trial_completed','trial_completed'):
+            db.execute('UPDATE trials SET completed=1,finished_utc=?,result=? WHERE id=?',(recorded_utc,extra.get('status') or extra.get('reason') or 'complete',session))
     def list(self,search=''):
         search=str(search)[:100]
         with self.lock,self.db() as db:
@@ -244,14 +247,41 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_event_once ON events(trial_id,json_extract(
             try:self.export()
             except (OSError,ValueError,sqlite3.Error) as error:self.sync_info.update(state='error',error=type(error).__name__)
     def _events_loop(self):
+        # One durable transaction per bounded batch, not a connection/fsync per sample.
+        # Queue barriers acknowledge only records before the request; later telemetry
+        # must not keep a completed round's questionnaire waiting indefinitely.
         while True:
-            entry=self.event_queue.get()
-            try:
-                if entry is None:return
-                self.event(*entry)
-            except (OSError,sqlite3.Error) as error:self.error='기록 오류: '+type(error).__name__
-            finally:self.event_queue.task_done()
-    def flush_events(self):self.event_queue.join()
+            first=self.event_queue.get()
+            if first is None:
+                self.event_queue.task_done();return
+            if isinstance(first,threading.Event):
+                first.set();self.event_queue.task_done();continue
+            batch=[first];boundary=None;sentinel=False
+            while len(batch)<128:
+                try:entry=self.event_queue.get_nowait()
+                except queue.Empty:break
+                if entry is None or isinstance(entry,threading.Event):
+                    boundary=entry;sentinel=entry is None;break
+                batch.append(entry)
+            while True:
+                try:
+                    with self.lock,self.db() as db:
+                        for entry in batch:self._write_event(db,*entry)
+                    self.error='';self.changed();break
+                except (OSError,sqlite3.Error) as error:
+                    # Retain the whole rolled-back batch on transient storage failure.
+                    self.error='기록 오류: '+type(error).__name__
+                    time.sleep(.2)
+            for _ in batch:self.event_queue.task_done()
+            if isinstance(boundary,threading.Event):
+                boundary.set();self.event_queue.task_done()
+            elif sentinel:
+                self.event_queue.task_done();return
+    def flush_events(self,timeout=None):
+        if self.event_worker is None:
+            return self.event_queue.unfinished_tasks==0
+        barrier=threading.Event();self.event_queue.put(barrier)
+        return barrier.wait(timeout)
     def close(self):
         self.stop.set();self.wake.set()
         if self.event_worker:

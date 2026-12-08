@@ -45,6 +45,18 @@ class QuestionnaireTests(TestCase):
         self.assertFalse(pending(self.bridge))
         return result
 
+    def test_backlog_returns_pending_then_correct_survey_without_discarding_answers(self):
+        from unittest.mock import patch
+        self.round(2, 'AI_ON', 'congestion')
+        with patch.object(self.store,'flush_events',return_value=False) as flush:
+            result=current(self.bridge)
+            self.assertTrue(result['pending']);self.assertEqual(result['session_id'],self.bridge.scenario.session)
+            flush.assert_called_with(timeout=.5)
+            with self.assertRaises(ValueError):
+                current(self.bridge,dict(session_id=self.bridge.scenario.session,answers={},submit=True))
+        result=current(self.bridge)
+        self.assertFalse(result.get('pending'));self.assertIn('O8_expectation',[q['id'] for q in result['schema']['questions']])
+
     def test_panel_events_gate_interviews_and_expectation(self):
         trial = self.round(2, 'AI_ON', 'congestion')
         self.event(trial, 'navigation_study_open', source='hongik_tablet')

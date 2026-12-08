@@ -86,6 +86,8 @@ class NativeScenario(Scenario2):
         self.traffic_started_at = None
         self.traffic_readiness = None
         self.collision_count = 0
+        self.background_collision_count = 0
+        self.collision_reports = {}
 
     def tick(self, dt, driving, speed, gap):
         with self.lock:
@@ -152,6 +154,7 @@ class NativeScenario(Scenario2):
                           gap_m=round(self.gap, 2), target_gap_m=self.desired_gap, horn_count=self.horn_count,
                           horn_duration_s=horn_duration(self.profile),
                           collision_count=self.collision_count,
+                          background_collision_count=getattr(self,"background_collision_count",0),
                           action=self.last_action, action_complete=self.action_complete, feedback=self.feedback,
                           completed=self.completed, completion_reason=self.completion_reason,
                           outcome=self.outcome.public(), dialog_open=self.dialog_open,
@@ -573,10 +576,11 @@ class NativeBridge:
             self.make_camera(self.state['quality'])
             sensor=self.world.get_blueprint_library().find('sensor.other.collision')
             self.collision=self.world.spawn_actor(sensor,carla.Transform(),attach_to=self.ego)
-            self.collision.listen(self.on_collision)
+            sensor_scenario = self.scenario
+            self.collision.listen(lambda event, sc=sensor_scenario: self.on_collision(event, scenario=sc))
             for item in self.vehicles[1:]:
                 fleet_sensor=self.world.spawn_actor(sensor,carla.Transform(),attach_to=item['actor'])
-                fleet_sensor.listen(lambda event,actor_id=item['actor'].id:self.on_collision(event,actor_id))
+                fleet_sensor.listen(lambda event,actor_id=item['actor'].id,sc=sensor_scenario:self.on_collision(event,actor_id,sc))
                 self.fleet_sensors.append(fleet_sensor)
             if self.motion:
                 scenario = self.scenario
@@ -613,15 +617,46 @@ class NativeBridge:
         self.dense_arrival_started=True
         self.scenario.log('dense_traffic_arrival_started',elapsed_s=self.scenario.elapsed,vehicles=len(activated),entry='rear mapped lanes outside the camera corridor')
 
-    def on_collision(self,event,source_id=None):
-        if self.scenario and self.state.get('phase')=='live':
-            self.scenario.collision_count=getattr(self.scenario,'collision_count',0)+1
+    def on_collision(self,event,source_id=None,scenario=None):
+        sc = self.scenario
+        if scenario is not None and scenario is not sc:
+            return  # A queued sensor callback belongs to the previous world/trial.
+        if sc and self.state.get('phase')=='live':
+            ego_id = getattr(getattr(self,'ego',None),'id',None)
+            source = ego_id if source_id is None else source_id
+            other = event.other_actor.id
+            fleet = {v['actor'].id: v for v in getattr(self,'vehicles',[])}
+            # Approved 2026-12-08: only two identified non-ego fleet vehicles
+            # are excluded. Ego, static objects and unknown sources still guard.
+            background = (ego_id is not None and source_id is not None and
+                          source in fleet and other in fleet and
+                          source != ego_id and other != ego_id and
+                          event.other_actor.type_id.startswith('vehicle.'))
+            counter = 'background_collision_count' if background else 'collision_count'
+            setattr(sc,counter,getattr(sc,counter,0)+1)
             impulse=event.normal_impulse.length()
-            self.command['mode']='paused'
-            self.state['drive_guard']='접촉이 감지되어 주행을 중단했어요. 시나리오를 다시 준비해 주세요.'
+            if not background:
+                self.command['mode']='paused'
+                self.state['departure_ready']=False
+                self.state['drive_guard']='접촉이 감지되어 주행을 중단했어요. 시나리오를 다시 준비해 주세요.'
             if self.profile=='cargo' and self.cargo and self.cargo.actor and event.other_actor.id==self.cargo.actor.id:
                 self.scenario.impact_count+=1;self.scenario.impact_impulse=max(self.scenario.impact_impulse,impulse)
-            self.scenario.log('collision',source_actor_id=source_id or (self.ego.id if getattr(self,'ego',None) else None),other_type=event.other_actor.type_id,other_id=event.other_actor.id,frame=event.frame,impulse_ns=impulse)
+            reports = getattr(sc,'collision_reports',None)
+            if reports is None:
+                sc.collision_reports = reports = {}
+            pair = tuple(sorted((source or -1,other)))
+            report = reports.setdefault(pair,dict(at=-math.inf,count=0,peak=0.))
+            report['count']+=1;report['peak']=max(report['peak'],impulse)
+            now=time.monotonic()
+            # Persist the first contact immediately; report cumulative callback
+            # counts once/second thereafter so resting contacts cannot flood I/O.
+            if now-report['at']>=1.:
+                report['at']=now
+                sc.log('collision',source_actor_id=source,other_type=event.other_actor.type_id,
+                       other_id=other,source_role=fleet.get(source,{}).get('role','ego' if source==ego_id else 'unknown'),
+                       other_role=fleet.get(other,{}).get('role','unknown'),frame=event.frame,
+                       impulse_ns=impulse,peak_impulse_ns=report['peak'],contact_callbacks=report['count'],
+                       collision_scope='background' if background else 'guarded',guarded=not background)
 
     def make_camera(self,quality):
         if quality not in SIZES:raise ValueError('Invalid camera quality')

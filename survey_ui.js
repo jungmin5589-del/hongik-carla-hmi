@@ -7,7 +7,11 @@ dialog.innerHTML='<header><h2 id="post-survey-title">주행 후 설문</h2><butt
 const reopen=document.createElement('button');reopen.id='survey-reopen';reopen.textContent='주행 후 설문 작성';reopen.hidden=true;document.body.append(dialog,reopen);
 const style=document.createElement('style');style.textContent='#post-drive-survey,#emergency-confirm{width:min(760px,94vw);max-height:88vh;overflow:auto;border:0;border-radius:20px;padding:28px;font-family:Pretendard,Arial,sans-serif;font-size:17px;font-weight:600;line-height:1.65;color:#171a20}#post-drive-survey::backdrop,#emergency-confirm::backdrop{background:#12223888}#post-drive-survey header{display:flex;justify-content:space-between;align-items:center}#post-drive-survey fieldset{border:1px solid #dbe3ef;border-radius:12px;margin:20px 0;padding:16px}#post-drive-survey textarea{display:block;width:96%;min-height:78px;font:inherit;border:1px solid #b8c7db;border-radius:8px;margin-top:10px;padding:8px}#post-drive-survey label{display:inline-flex;gap:5px;margin:8px}#post-drive-survey button,#emergency-confirm button,#survey-reopen{font:inherit;padding:12px 18px;border:0;border-radius:10px;background:#3e6ae1;color:white;cursor:pointer;margin:6px}#survey-reopen{position:fixed;right:20px;bottom:22px;z-index:1900}#post-drive-survey h2,#emergency-confirm h2{font-size:28px;font-weight:800;letter-spacing:-.035em}#post-drive-survey legend{font-size:18px;font-weight:750;letter-spacing:-.02em}#post-drive-survey label{font-weight:650}#post-drive-survey textarea{font-weight:550}#survey-recording,#survey-save,#post-drive-survey small{font-weight:500}#post-drive-survey button,#emergency-confirm button,#survey-reopen{font-family:Pretendard,Arial,sans-serif;font-weight:700}#post-drive-survey small{display:block;color:#65748a}#survey-save{min-height:24px}#survey-progress{display:flex;align-items:center;gap:16px;margin:8px 0 4px;color:#65748a;font-size:16px}#survey-progress i{flex:1;height:8px;border-radius:4px;background:#e6ebf2;overflow:hidden}#survey-progress b{display:block;height:100%;background:#3e6ae1;transition:width .25s}#survey-pager{display:flex;justify-content:space-between;gap:16px;margin-top:8px}#survey-pager button{background:white!important;color:#3e6ae1!important;border:1px solid #c9d6ef!important}#survey-pager button:disabled{opacity:.4}#post-drive-survey.paged fieldset{min-height:220px}#post-drive-survey .interview-only{display:none!important}#emergency-confirm p{font-size:20px;line-height:1.6}#emergency-confirm .emergency-actions{display:flex;gap:16px;margin-top:24px}#emergency-confirm .emergency-actions button{flex:1;min-height:76px;margin:0;font-size:20px}#emergency-no{background:white!important;color:#26354c!important;border:1px solid #c9d3e3!important}#emergency-yes{background:#d93a3a!important}#emergency-toast{position:fixed;left:50%;bottom:160px;transform:translateX(-50%);z-index:2000;margin:0;padding:18px 28px;border-radius:14px;background:#2b1515;color:white;font:700 20px Pretendard,Arial,sans-serif}#emergency-toast[hidden]{display:none}#post-drive-survey [hidden],#survey-reopen[hidden]{display:none!important}#post-drive-survey .scale-ends>span+span::before{content:", "}';style.textContent+='#post-drive-survey[open]:not(.survey-submitted){display:flex;flex-direction:column;box-sizing:border-box;height:min(88vh,900px);height:min(88dvh,900px);max-height:calc(100dvh - 24px);overflow:hidden;padding:16px 22px}#post-drive-survey header{flex:none}#post-drive-survey header h2{margin:0}#survey-form{display:flex;flex-direction:column;flex:1;min-height:0}#survey-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 4px}#survey-actions{flex:none;background:white;border-top:1px solid #dbe3ef;padding-top:6px}#survey-actions #survey-save{margin:4px 0;min-height:0}#survey-actions #survey-pager{margin-top:0}#survey-actions button{min-height:44px}#survey-progress{flex:none}@media(max-height:500px){#post-drive-survey[open]:not(.survey-submitted){height:calc(100dvh - 16px);max-height:calc(100dvh - 16px);padding:8px 12px}#post-drive-survey header h2{font-size:22px}#survey-actions button{margin:2px;padding:8px 12px}#survey-actions #survey-save{font-size:13px}}';document.head.append(style);
 const $=id=>document.getElementById(id);
-async function request(path,body){const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});const d=await r.json();if(!r.ok||d.error)throw Error(d.error||'저장하지 못했어요.');return d}
+async function request(path,body){
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
+ try{const r=await fetch(path,{...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'}),signal:controller.signal});const d=await r.json();if(!r.ok||d.error)throw Error(d.error||'저장하지 못했어요.');return d}
+ finally{clearTimeout(timeout)}
+}
 const isFinal=()=>pack?.scope==='final';
 const submitted=()=>Boolean(pack?.record?.submitted_utc);
 const endpoint=final=>'/api/survey'+(final?'?scope=final':'');
@@ -253,6 +257,13 @@ $('survey-questions').addEventListener('change',e=>{
  advanceTimer=setTimeout(()=>pager(step+1),260);
 });
 function openDialog(){if(!dialog.open){window.HongikFeedback?.stop();window.HongikStudyVoice?.stop();dialog.showModal()}}
+function recordingPending(){
+ const lang=window.HongikLocale?.lang||'ko';
+ const labels={ko:['주행 후 설문','주행 기록을 저장 중입니다. 완료되면 설문이 자동으로 열립니다.'],en:['Post-drive survey','Saving drive records. The survey will open automatically when ready.'],zh:['驾驶后问卷','正在保存驾驶记录。保存完成后，问卷将自动打开。']}[lang];
+ $('post-survey-title').textContent=labels[0];$('survey-save').textContent=labels[1];
+ $('survey-questions').replaceChildren();progress.hidden=nav.hidden=true;
+ $('survey-submit').hidden=true;$('survey-next').hidden=true;openDialog();
+}
 async function loadRound(open=false){
  if(loading||!session||isFinal())return;
  loading=true;
@@ -260,6 +271,7 @@ async function loadRound(open=false){
  try{
   const result=await request(endpoint(false));
   if(sid!==session||result.session_id!==sid||isFinal())return;
+  if(result.pending){recordingPending();return}
   pack=result;roundLoaded=true;
   if(!result.required)return;
   render();reopen.hidden=submitted()&&!legacy();

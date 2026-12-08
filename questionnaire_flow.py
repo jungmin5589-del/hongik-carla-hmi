@@ -231,7 +231,7 @@ def questionnaires(bridge, body=None):
     if not store:
         return dict(owner=None, display=None, trials=[], closing=dict(ready=False, questions=[], record=None),
                     final=dict(started=False, submitted=False))
-    store.flush_events()
+    if not store.flush_events(timeout=.5):raise ValueError('주행 기록을 저장 중입니다. 잠시 후 다시 확인해 주세요.')
     trials = trials_for(store, owner)
     ready = {1, 2, 3, 4} <= {t['round_index'] for t in trials}
     closing_record = read_scoped(store, owner, 'closing')

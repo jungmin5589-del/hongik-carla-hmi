@@ -952,3 +952,6 @@ html[lang=zh] body.passenger-mode.docked *{word-break:normal!important;line-brea
 body.passenger-mode.docked.help-yield #situation-card:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f){display:none!important}
 body.help-yield #fixed-action-countdown.fx-leave:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e),body.passenger-mode.docked.help-yield #research-dialog[data-help-receipt]:not([hidden]):not(#_a):not(#_b):not(#_c):not(#_d):not(#_e){animation:help-out .2s cubic-bezier(.4,0,1,1) forwards!important;pointer-events:none}
 @keyframes help-out{to{opacity:0}}
+
+/* Guarded stops must not show controls hidden by the passenger state. */
+body.passenger-mode.docked #passenger-ready [hidden]:not(#_a):not(#_b):not(#_c){display:none!important}

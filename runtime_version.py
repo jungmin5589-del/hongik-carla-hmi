@@ -1,2 +1,2 @@
 """One revision shared by the app and its launcher."""
-REVISION="20261208-lab-v18-questionnaire21"
+REVISION="20261208-lab-v18-contact22"
