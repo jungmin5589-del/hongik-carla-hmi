@@ -315,7 +315,14 @@ def interview_question(bridge, body=None, session_id=None):
         write_scoped(store, owner, 'display', token, definition['version'],
                      dict(trial_id=sc.session, question_id=question_id))
         return dict(presentation_id=token)
-    return dict(question=dict(id=active['record_id'], label=question['label']) if question else None)
+    if not question:
+        return dict(question=None)
+    # A follow-up selected by an older operator tab still displays its parent group.
+    parent_id = question.get('display_parent', question['id'])
+    parent = next((q for q in definition['questions'] if q['id'] == parent_id), question)
+    followups = [dict(id=q['id'], label=q['label']) for q in definition['questions']
+                 if q.get('display_parent') == parent['id']]
+    return dict(question=dict(id=active['record_id'], label=parent['label'], followups=followups))
 
 
 def final_survey(bridge, body=None):

@@ -75,7 +75,7 @@ async function main() {
     backlog=false;await update();
     const roundIds = spec.on.questions.filter(q => q.audience === 'tablet').map(q => q.id);
     await page.locator('#post-drive-survey').waitFor();
-    assert.equal(await page.locator('[name=O8_expectation]').count(), 7);
+    await page.locator('[name=O8_expectation]').first().waitFor({state:'attached'});
     assert.equal(await page.locator('[name=O8_expectation]').count(),7);
     await answer(roundIds);
     await page.keyboard.press('Escape');
@@ -83,6 +83,23 @@ async function main() {
     display = {id: 'shown', label: '그 대응을 고르신 이유가 무엇인가요?'};
     await page.locator('#survey-verbal').waitFor();
     assert.equal(await page.locator('#survey-verbal-title').textContent(), locale.strings[display.label]||display.label);
+    const parent=spec.off.questions.find(q=>q.id==='X3a');
+    const followups=spec.off.questions.filter(q=>q.display_parent===parent.id).map(q=>({id:q.id,label:q.label}));
+    display={id:'grouped',label:parent.label,followups};
+    await page.locator('#survey-verbal-followups').waitFor();
+    assert.deepEqual(await page.locator('#survey-verbal-followups li').allTextContents(),followups.map(q=>locale.strings[q.label]||q.label));
+    assert.equal(await page.locator('#survey-verbal-title').textContent(),locale.strings[parent.label]||parent.label);
+    fs.mkdirSync(path.join(__dirname,'validation/interview-followups'),{recursive:true});
+    for(const [width,height] of [[1024,768],[768,1024],[390,844],[844,390]]){
+      await page.setViewportSize({width,height});
+      const panel=page.locator('#survey-verbal');
+      await panel.evaluate(el=>el.scrollTop=0);
+      assert.equal(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),true,'no horizontal overflow');
+      await page.screenshot({path:path.join(__dirname,'validation/interview-followups',language+'-'+width+'x'+height+'.png')});
+      const last=page.locator('#survey-verbal-followups li').last();await last.scrollIntoViewIfNeeded();
+      const bounds=await last.boundingBox();assert(bounds.y>=0&&bounds.y+bounds.height<=height+1,'last follow-up remains reachable');
+    }
+    await page.setViewportSize({width:2560,height:1600});
     display = null;
     await page.locator('#survey-thanks').waitFor();
     session = 'round-2';

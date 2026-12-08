@@ -250,7 +250,7 @@ function renderFields(questions,answers){
    read=()=>input.value;
   }
   const row={question,field,read};
-  if(editing.id){
+  if(editing.id&&!question.display_parent){
    const actions=document.createElement('div'),show=document.createElement('button');
    actions.className='interview-question-actions';
    show.type='button';show.className='btn-secondary';show.textContent='질문 띄우기';
@@ -263,6 +263,11 @@ function renderFields(questions,answers){
   fields.append(field);
   return row;
  });
+ for(const row of editing.rows){
+  if(!row.question.display_parent)continue;
+  const parent=editing.rows.find(p=>p.question.id===row.question.display_parent);
+  if(parent){row.field.classList.add('interview-followup');parent.field.append(row.field)}
+ }
  updateConditions();
 }
 function updateConditions(){

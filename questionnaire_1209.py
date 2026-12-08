@@ -31,9 +31,9 @@ def information(key):
 OFF = [*affect('X2'), urge('X3c'), information('X5'),
     question('X1', '방금 주행에서 어떤 일이 있었는지 말씀해 주세요.'),
     question('X3a', '주행 중 차량에 특정 행동을 요청하고 싶었던 순간이 있었나요?', 'yesno'),
-    question('X3b', '있었다면 언제였나요?', answer_when='X3a'),
-    question('X4', '어떤 행동을 요청하고 싶으셨나요?', answer_when='X3a'),
-    question('X6', '왜 해당 행동을 요청하고 싶으셨나요?', answer_when='X3a'),
+    question('X3b', '있었다면 언제였나요?', answer_when='X3a', display_parent='X3a'),
+    question('X4', '어떤 행동을 요청하고 싶으셨나요?', answer_when='X3a', display_parent='X3a'),
+    question('X6', '왜 해당 행동을 요청하고 싶으셨나요?', answer_when='X3a', display_parent='X3a'),
     question('X7a', '주행 중 차량에 대해 알고 싶었던 정보가 있었나요?', 'yesno'),
     question('X7b', '어떤 정보였나요?', answer_when='X7a'),
     question('X7c', '왜 해당 정보가 필요하셨나요?', answer_when='X7a')]

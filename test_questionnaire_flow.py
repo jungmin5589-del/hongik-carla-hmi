@@ -139,6 +139,28 @@ class QuestionnaireTests(TestCase):
         shown=interview_question(self.bridge,dict(action='show',owner=self.owner,trial_id=trial,question_id='X7b',gate_answer='yes'))
         self.assertTrue(shown['presentation_id'])
 
+    def test_off_action_prompts_display_together_without_merging_record_fields(self):
+        trial=self.round(1,'AI_OFF','congestion')
+        self.submit()
+        before=read(self.store,trial)
+        shown=interview_question(self.bridge,dict(action='show',owner=self.owner,trial_id=trial,question_id='X3a'))
+        question=interview_question(self.bridge,session_id=trial)['question']
+        self.assertEqual(question['id'],shown['presentation_id'])
+        self.assertEqual(question['label'],'주행 중 차량에 특정 행동을 요청하고 싶었던 순간이 있었나요?')
+        self.assertEqual([q['id'] for q in question['followups']],['X3b','X4','X6'])
+        self.assertEqual(read(self.store,trial),before)
+        # Old operator tabs selecting a child still show the whole parent group.
+        interview_question(self.bridge,dict(action='show',owner=self.owner,trial_id=trial,question_id='X4',gate_answer='yes'))
+        child=interview_question(self.bridge,session_id=trial)['question']
+        self.assertEqual(child['label'],question['label'])
+        self.assertEqual(child['followups'],question['followups'])
+        self.post('save-round',trial_id=trial,answers={'X3a':'yes','X3b':'90초','X4':'감속','X6':'불안해서'})
+        from questionnaire_flow import read_round
+        answers=read_round(self.store,trial)['answers']
+        self.assertEqual([answers[k] for k in ('X3b','X4','X6')],['90초','감속','불안해서'])
+        interview_question(self.bridge,dict(action='show',owner=self.owner,trial_id=trial,question_id='X1'))
+        self.assertEqual(interview_question(self.bridge,session_id=trial)['question']['followups'],[])
+
     def test_old_questionnaire_keeps_wording_scale_and_answers(self):
         import json
         trial=self.round(1,'AI_ON','night')
