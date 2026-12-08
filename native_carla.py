@@ -291,9 +291,11 @@ class NativeNavigation(NavigationAdapter):
         if outcome['phase']!='idle':
             title='차량이 정차했습니다' if sc['completed'] else '요청한 대응을 진행하고 있어요'
             voice=dict(text=outcome['message'] or sc['feedback'],speaker='Sohee',url=None,cached=False)
+        detail=f"현재 속도 {b.state['speed_kph']:.0f} km/h"
+        if sc.get('gap_m') is not None:detail+=f" · 앞차 간격 약 {sc['gap_m']:.1f} m"
         event=dict(active=active,pending=outcome['phase']!='idle',outcome=outcome,feedback=sc['feedback'],
                    title=title,description=voice['text'],narration=voice,options=self.options(),
-                   live_detail=f"현재 속도 {b.state['speed_kph']:.0f} km/h · 앞차 간격 약 {sc['gap_m']:.1f} m")
+                   live_detail=detail)
         route_points=b.route.points[::3,:2].tolist()
         remain=max(0,round(300-sc['elapsed_s']))
         return dict(connected=b.state['phase']=='live',schema=2,map='CARLA '+map_for_profile(b.profile),

@@ -4,6 +4,51 @@ from native_traffic_view import visible_vehicle_snapshot,navigation_actor_id
 
 
 class SnapshotTests(unittest.TestCase):
+    def test_navigation_remains_connected_before_and_after_delayed_lead(self):
+        import json,tempfile,threading
+        from pathlib import Path
+        from unittest.mock import patch
+        import numpy as np
+        from native_carla import NativeNavigation,NativeScenario
+        from midterm_study import StudyRequests
+        tr=NS(location=NS(x=600.,y=0.,z=0.),rotation=NS(yaw=0.))
+        body=NS(get_transform=lambda:tr,get_velocity=lambda:NS(length=lambda:0.))
+        snapshot=NS(frame=105,find=lambda ident:body)
+        route=NS(width=3.5,length=3000.,lane_offsets=(-3.5,0.,3.5,7.),
+                 points=np.array([[0.,0.],[3000.,0.]]),arc=np.array([0.,3000.]),
+                 sample=lambda s,off:(np.array([s,off,0.]),0.),project=lambda xy,old:(xy[0],0.))
+        with tempfile.TemporaryDirectory() as temp:
+            sc=NativeScenario('congestion',Path(temp)/'events.jsonl')
+            try:
+                bridge=NS(ego=NS(id=1,get_location=lambda:tr.location),scenario=sc,
+                          profile='congestion',ego_s=600.,route=route,lock=threading.RLock(),
+                          state=dict(phase='live',speed_kph=0.),command=dict(mode='paused'),
+                          world=NS(get_snapshot=lambda:snapshot),vehicles=[dict(actor=NS(id=1))],
+                          road_map=NS(get_waypoint=lambda *a,**kw:None))
+                nav=NativeNavigation(bridge);nav.options=lambda:[];bridge.navigation=nav
+                with patch('native_carla.narration',return_value=dict(text='test')):
+                    for mode,has_lead,gap in [('paused',False,None),('auto',False,None),('auto',True,10.5)]:
+                        with self.subTest(mode=mode,lead_present=has_lead):
+                            sc.study=None
+                            bridge.command['mode']=mode;sc.lead_present=has_lead;sc.gap=gap or 1000.
+                            nav.state_cache=None
+                            data=json.loads(json.dumps(nav.state()))
+                            self.assertTrue(data['connected'])
+                            self.assertEqual(data['schema'],2)
+                            self.assertEqual(data['nurec']['scenario']['gap_m'],gap)
+                            detail=data['session']['navigation']['research_event']['live_detail']
+                            self.assertIn('현재 속도',detail)
+                            if has_lead:self.assertIn('앞차 간격 약 10.5 m',detail)
+                            else:self.assertNotIn('앞차 간격',detail)
+                            self.assertEqual(data['session']['stage'],'ready' if mode=='paused' else 'running')
+                            sc.study=StudyRequests(sc);sc.study.bind(bridge,'B');nav.state_cache=None
+                            study_data=json.loads(json.dumps(nav.state()))
+                            self.assertTrue(study_data['connected'])
+                            study_detail=study_data['session']['navigation']['research_event']['live_detail']
+                            self.assertEqual('앞차 간격' in study_detail,has_lead)
+                            self.assertNotIn('1000',study_detail)
+            finally:sc.events.close()
+
     def test_a_missed_hidden_frame_still_cannot_tween_recycled_traffic(self):
         item=dict(actor=NS(id=7))
         first=navigation_actor_id(item)

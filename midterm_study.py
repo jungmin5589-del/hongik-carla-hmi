@@ -637,7 +637,7 @@ def enrich_navigation(data,b):
     if sc.profile in ('congestion','night','fog'):
         if study.action in ('merge','pass') and study.lane_started and abs(study.offset-study.target_offset)<.8:
             detail+=' · 왼쪽 차로 주행'
-        else:detail+=f' · 앞차 간격 약 {sc.gap:.0f} m'
+        elif getattr(sc,'lead_present',True) and sc.gap is not None:detail+=f' · 앞차 간격 약 {sc.gap:.0f} m'
     elapsed=sc.elapsed-(getattr(sc,'onset_elapsed',None) or getattr(sc,'ONSET_SECONDS',0.))
     level=1 if elapsed<15. else 2 if elapsed<30. else 3
     event.update(title=title,situation=situation,vehicle_action=behavior,description=situation+' '+behavior,
