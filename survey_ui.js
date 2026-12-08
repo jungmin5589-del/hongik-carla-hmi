@@ -21,6 +21,7 @@ progress.innerHTML='<span></span><i><b></b></i>';
 form.prepend(progress);
 $('survey-save').before(nav);
 form.noValidate=true;
+style.textContent+='#post-drive-survey #survey-form[hidden]{display:none!important}#post-drive-survey.survey-submitted[open]{display:flex;flex-direction:column;justify-content:center;min-height:min(65dvh,600px)}#post-drive-survey.survey-submitted #survey-thanks,#post-drive-survey.survey-submitted #survey-verbal{width:100%;box-sizing:border-box;text-align:center;padding:24px 0}';
 let step=0;
 
 let activeMic=null;
@@ -140,6 +141,7 @@ function render(){
  const root=$('survey-questions'),answers=pack.record?.answers||{},done=submitted();
  dialog.dataset.scope=isFinal()?'final':'round';
  dialog.classList.toggle('survey-submitted',done&&!legacy());
+ form.hidden=done&&!legacy();
  dialog.setAttribute('aria-labelledby','post-survey-title');
  dialog.removeAttribute('aria-describedby');
  if(done&&!legacy())dialog.setAttribute('closedby','none');
@@ -151,6 +153,12 @@ function render(){
  root.replaceChildren();
  $('survey-next').hidden=true;
  if(done&&!legacy()){
+  dialog.classList.remove('paged');
+  const lang=window.HongikLocale?.lang||'ko';
+  const labels={ko:['설문 제출 완료','응답이 제출되었습니다. 진행자의 다음 안내를 기다려 주세요.','마지막 설문 제출이 완료되었습니다. 감사합니다.','테스트 응답이 제출되었습니다. 진행자의 다음 안내를 기다려 주세요.'],en:['Survey submitted','Your responses have been submitted. Please wait for the researcher’s next instruction.','Your final survey has been submitted. Thank you.','Test responses have been submitted. Please wait for the researcher’s next instruction.'],zh:['问卷已提交','您的回答已提交。请等待研究人员的下一步指示。','最终问卷已提交。谢谢。','测试回答已提交。请等待研究人员的下一步指示。']}[lang]||['설문 제출 완료','응답이 제출되었습니다. 진행자의 다음 안내를 기다려 주세요.','마지막 설문 제출이 완료되었습니다. 감사합니다.','테스트 응답이 제출되었습니다. 진행자의 다음 안내를 기다려 주세요.'];
+  $('post-survey-title').textContent=labels[0];
+  $('survey-thanks-message').dataset.noTranslate='';
+  $('survey-thanks-message').textContent=labels[isFinal()?2:pack.recording===false?3:1];
   reopen.hidden=true;
   openDialog();
   renderQuestion(null);

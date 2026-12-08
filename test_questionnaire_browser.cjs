@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
 const {chromium} = require('node:module').createRequire(path.join(require('node:os').homedir(),
   '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/package.json'))('playwright');
 
@@ -19,8 +20,9 @@ async function main() {
     await page.route('https://questionnaire.test/**', route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body:
-        '<body class="passenger-mode"><script src="/touch_hangul.js"></script><script src="/touch_pinyin.js"></script><script src="/touch_keyboard.js"></script><script src="/survey_ui.js"></script></body>'});
+        '<link rel="stylesheet" href="/midterm_panel.css"><style>:root{--u:1px;--fu:1px;--px:1px;--hdr:64px}body{margin:0}</style><body class="passenger-mode docked"><script src="/touch_hangul.js"></script><script src="/touch_pinyin.js"></script><script src="/touch_keyboard.js"></script><script src="/survey_ui.js"></script></body>'});
       if (['/touch_hangul.js','/touch_pinyin.js','/touch_keyboard.js'].includes(url.pathname)) return route.fulfill({path:path.join(__dirname,url.pathname.slice(1))});
+      if (url.pathname === '/midterm_panel.css') return route.fulfill({path:path.join(__dirname,'midterm_panel.css')});
       if (url.pathname === '/survey_ui.js') return route.fulfill({path: path.join(__dirname, 'survey_ui.js')});
       if (url.pathname === '/api/experiment/interview-question') return route.fulfill({json: {question: display}});
       if (url.pathname !== '/api/survey') return route.fulfill({status: 404});
@@ -45,11 +47,15 @@ async function main() {
       for (const id of expected) {
         const question = dialog.locator('fieldset[data-id="' + id + '"]');
         await question.waitFor();
-        await question.locator('input').first().check();
+        await question.locator('label').first().click();
       }
       await dialog.locator('#survey-submit').click();
       await page.locator('#survey-thanks').waitFor();
       assert.equal(await dialog.locator('#survey-next').isVisible(), false);
+      assert.equal(await dialog.locator('#survey-form').isVisible(),false,'submitted form must disappear');
+      assert.equal(await dialog.locator('#survey-submit').isVisible(),false);
+      const bounds=await page.locator('#survey-thanks').boundingBox();
+      assert(bounds.y>=64&&bounds.y+bounds.height<=1600,'completion text stays on screen');
       assert.equal(await dialog.evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(255, 255, 255)');
     }
     await page.goto('https://questionnaire.test/');
@@ -76,6 +82,11 @@ async function main() {
     await answer(spec.final.questions.map(q => q.id));
     assert.equal(await page.locator('#touch-keyboard').isVisible(),false);
     assert.equal(Object.keys(records['final-session'].answers).length, 9);
+    assert.match(await page.locator('#survey-thanks-message').textContent(),/마지막 설문 제출이 완료/);
+    fs.mkdirSync(path.join(__dirname,'validation/survey-completion'),{recursive:true});
+    await page.screenshot({path:path.join(__dirname,'validation/survey-completion/final.png')});
+    await page.reload();await update();await page.locator('#survey-thanks').waitFor();
+    assert.equal(await page.locator('#survey-form').isVisible(),false,'saved survey restores completion without resubmission');
     assert.deepEqual(errors, []);
     console.log('PASS O4b seven points, waiting screen, oral prompt, next round and F1-F9');
   } finally {
