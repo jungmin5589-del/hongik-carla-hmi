@@ -1,2 +1,2 @@
 """One revision shared by the app and its launcher."""
-REVISION="20261208-lab-v18-driver23"
+REVISION="20261208-lab-v18-s1queue10"

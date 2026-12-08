@@ -14,7 +14,7 @@ class IntroTests(unittest.TestCase):
     before=lead_targets(profile,t-.001);after=lead_targets(profile,t+.001)
     self.assertLess(abs(before[0]-after[0]),.015);self.assertLess(abs(before[1]-after[1]),.01)
   self.assertEqual(following_gap('congestion',60),65.)
-  self.assertEqual(following_gap('congestion',105),5.)
+  self.assertEqual(following_gap('congestion',105),10.)
   self.assertEqual(following_gap('night',45),8.)
   self.assertEqual(cruise_speed('congestion',True),35.)
  def test_pausing_does_not_advance_onset(self):
@@ -33,10 +33,10 @@ class IntroTests(unittest.TestCase):
       sc.tick(.2,True,35,24);self.assertTrue(sc.onset);self.assertAlmostEqual(sc.onset_elapsed,90.2)
      else:
       self.assertFalse(sc.onset)
-      sc.tick(10.,True,30,9.);self.assertFalse(sc.onset)
+      sc.tick(10.,True,30,13.);self.assertFalse(sc.onset)
       sc.tick(.8,True,20,1.5);self.assertFalse(sc.onset)
       sc.tick(20.,False,0,1.5);self.assertFalse(sc.onset)
-      sc.tick(.2,True,25,7.);self.assertFalse(sc.onset)
+      sc.tick(.2,True,25,13.);self.assertFalse(sc.onset)
       sc.tick(1.,True,20,1.5);self.assertFalse(sc.onset)
       sc.tick(.6,True,20,1.5);self.assertTrue(sc.onset)
       at=sc.onset_elapsed;sc.tick(3.,True,20,12.);self.assertTrue(sc.onset);self.assertEqual(sc.onset_elapsed,at)
@@ -60,7 +60,7 @@ class IntroTests(unittest.TestCase):
    try:
     sc.tick(89.9,True,90.,1.);self.assertFalse(sc.onset)
     sc.tick(20.,False,0.,1.);self.assertEqual(sc.elapsed,89.9)
-    sc.tick(.2,True,30.,7.);self.assertFalse(sc.onset)
+    sc.tick(.2,True,30.,13.);self.assertFalse(sc.onset)
     sc.tick(1.4,True,30.,1.);self.assertFalse(sc.onset)
     sc.tick(.2,True,30.,1.);self.assertTrue(sc.onset)
    finally:sc.events.close()

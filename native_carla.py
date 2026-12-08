@@ -162,7 +162,7 @@ class NativeScenario(Scenario2):
                           state_source='CARLA actor state and scripted stimulus; not perception inference')
             if self.profile == 'congestion':
                 result['layout'] = 'four_lane_blockade'
-                result['alert_readiness']=dict(close_following_s=round(self.close_following_s,2),gap_threshold_m=2.2,hold_s=1.5,traffic_started_s=self.traffic_started_at)
+                result['alert_readiness']=dict(close_following_s=round(self.close_following_s,2),gap_threshold_m=NOVICE_ONSET_GAP,hold_s=1.5,traffic_started_s=self.traffic_started_at)
                 result['surrounding_traffic']=self.traffic_readiness
             elif self.profile == 'night':
                 result['layout'] = 'two_lane_boundary_weaving'

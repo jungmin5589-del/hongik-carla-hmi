@@ -2,12 +2,14 @@
 ONSET_SECONDS=30.
 DROWSY_ALERT_DELAY_SECONDS=60.
 INTRO_GAP=24.
-NOVICE_GAP=5.
+NOVICE_GAP=10.
 NOVICE_ONSET_GAP=NOVICE_GAP+1.2
 DROWSY_GAP=8.
 CONGESTION_INTRO_SECONDS=90.
 CONGESTION_INTRO_SPEED=90.
 CONGESTION_INTRO_GAP=65.
+CONGESTION_LEAD_BRAKE_SECONDS=10.
+CONGESTION_GAP_TRANSITION_SECONDS=5.
 
 # Fixed ordinary traffic, in route metres and lane-width multiples.
 # Starts clear of both dense fleets while their suspensions settle.
@@ -40,7 +42,10 @@ def lead_targets(profile,elapsed,practice=False,settled=False):
   dip=blend(0.,1.,cycle,14.,18.)-blend(0.,1.,cycle,20.,25.)
   speed=30.+4.*math.sin(t*.28)-15.*dip
   lateral=.54*math.sin(t*.49)+.16*math.sin(t*.91)
-  return CONGESTION_INTRO_SPEED+ramp*(speed-CONGESTION_INTRO_SPEED),ramp*lateral
+  # Close the requested gap first; actual following/braking guards still win.
+  # Shorter lead slowdown makes the approaching queue more distinct, with no step.
+  speed_ramp=blend(0.,1.,elapsed,start,start+CONGESTION_LEAD_BRAKE_SECONDS)
+  return CONGESTION_INTRO_SPEED+speed_ramp*(speed-CONGESTION_INTRO_SPEED),ramp*lateral
  from drowsy_driver import drowsy_targets
  return drowsy_targets(elapsed,settled)
 
@@ -66,7 +71,8 @@ def passing_speed(index,elapsed,profile='congestion'):
 
 def following_gap(profile,elapsed):
  start=intro_seconds(profile)
- return blend(intro_gap(profile),NOVICE_GAP if profile=='congestion' else DROWSY_GAP,elapsed,start,start+15.)
+ duration=CONGESTION_GAP_TRANSITION_SECONDS if profile=='congestion' else 15.
+ return blend(intro_gap(profile),NOVICE_GAP if profile=='congestion' else DROWSY_GAP,elapsed,start,start+duration)
 
 def truck_formation(relative,elapsed,lane=1):
  return relative+blend(45.,0.,elapsed,CONGESTION_INTRO_SECONDS,CONGESTION_INTRO_SECONDS+15.)+(6. if lane==2 else 0.)

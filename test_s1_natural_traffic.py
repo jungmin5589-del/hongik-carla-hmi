@@ -191,7 +191,7 @@ class TrafficTests(unittest.TestCase):
     def test_ninety_second_intro_and_five_metre_target_without_alert_deadlock(self):
         self.assertEqual(lead_targets('congestion',89.99),(90.,0.))
         self.assertEqual(following_gap('congestion',90.),65.)
-        self.assertEqual(following_gap('congestion',105.),5.)
+        self.assertEqual(following_gap('congestion',105.),10.)
         self.assertEqual(following_gap('night',45.),8.)
         with tempfile.TemporaryDirectory() as d:
             sc=NativeScenario('congestion',Path(d)/'events.jsonl')
