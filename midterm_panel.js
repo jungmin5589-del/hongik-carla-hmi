@@ -254,7 +254,7 @@ function render(){
  for(const button of $('research-options').children)button.disabled=button.dataset.unavailable==='true'||busy||!optionsReady||Boolean(event.pending)||!event.active;
 }
 async function prepareOptions(){
- if(opening||busy||!dialogReady||optionsReady||dialog.hidden||!event?.active||event.pending||phase==='explanation')return;
+ if(opening||busy||!dialogReady||optionsReady||dialog.hidden||dialog.hasAttribute('data-help-receipt')||!event?.active||event.pending||phase==='explanation')return;
  const token=generation;opening=true;busy=true;render();
  try{await post('study_options',{options_visible:true});if(isCurrent(token))optionsReady=true}
  catch(error){if(isCurrent(token))showError(error)}
@@ -310,6 +310,7 @@ async function choose(option){
 const COUNTDOWN_S=3;
 function renderFixedCountdown(){
  const pending=countdown?.option.fixed?countdown:null;
+ if(!pending&&fixedPrompt.classList.contains('fx-leave'))return;
  const wasOpen=!fixedPrompt.hidden;
  const restoreFocus=wasOpen&&fixedPrompt.contains(document.activeElement);
  fixedPrompt.hidden=!pending;
@@ -369,6 +370,7 @@ function beginFixedCountdown(action){
   return;
  }
  if(!linkLive||busy||!event||event.pending||scenarioComplete()||root.dataset.fault==='true')return;
+ if(action==='study_fixed_help'){helpFrom=event.active?current?.id:null;helpFromPanel=!dialog.hidden}
  startCountdown({...FIXED_REQUESTS[action],action},generation);
 }
 $('fixed-action-cancel').onclick=undoCountdown;
@@ -396,7 +398,8 @@ async function execute(){
   if(!valid())return;
   if(result?.accepted!==true)throw Error('차량 응답을 확인하지 못했습니다. 현재 상태를 확인해 주세요.');
   phase='result';selected=null;optionsReady=false;
-  if(help){dialog.setAttribute('data-help-receipt','');dialog.hidden=false;scheduleHelpReturn()}
+  if(help&&event?.active&&current?.id!==helpFrom){phase='options';dialogReady=false}
+  else if(help){dialog.setAttribute('data-help-receipt','');dialog.hidden=false;scheduleHelpReturn()}
   localFeedback=help?'':requestedLabel+' · '+(result.message||'요청을 받았어요.');
   feedbackBaseline=event.feedback||'';
  }catch(error){if(valid()){if(action==='study_fixed_stop'){fixedStopSent=null;dialog.removeAttribute('data-fixed-stop')}phase='options';selected=null;if(help)dialog.hidden=false;showError(error)}}
@@ -404,8 +407,7 @@ async function execute(){
 }
 // The help call resolves nothing in the study, so the receipt only stays up for a moment
 // and then the passenger is put back on the situation (or the home view when none is active).
-const HELP_RECEIPT_MS=6000;
-let helpReturnTimer=null;
+var HELP_RECEIPT_MS=6000,helpReturnTimer=null,helpFrom=null,helpFromPanel=false,yieldTimer=0;
 function scheduleHelpReturn(){
  clearTimeout(helpReturnTimer);
  helpReturnTimer=setTimeout(()=>{
@@ -466,8 +468,31 @@ replay.onclick=async()=>{
 };
 $('research-ending-home').onclick=returnToSelection;returnHome.onclick=returnToSelection;
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(countdown?.option.fixed){e.preventDefault();undoCountdown()}else if(!dialog.hidden){e.preventDefault();close()}});
+// A situation that starts while the support window is up (the 3 s ring or the receipt) takes the screen:
+// the window fades out in 0.2 s, then the situation is presented as if nothing had been open.
+// The support request stays sent; a ring that had not finished sends it now instead of dropping it.
+function yieldHelp(){
+ const counting=countdown?.option.fixed&&countdown.option.action==='study_fixed_help';
+ const receipt=!dialog.hidden&&dialog.hasAttribute('data-help-receipt');
+ if(yieldTimer)return true;
+ if(!counting&&!receipt)return false;
+ clearTimeout(helpReturnTimer);
+ if(counting){
+  const left=countdown.left;stopCountdown();fixedPrompt.classList.add('fx-leave');
+  record('study_fixed_help_record',{choice:'study_fixed_help',reason:'situation_started',remaining_s:left});
+ }else{
+  record('study_help_receipt_return',{auto:true,to:'alert',reason:'situation_started'});
+  if(helpFromPanel)record('study_close',{choice:'',phase:'help_receipt',reason:'situation_started'});
+ }
+ document.body.classList.add('help-yield');
+ const done=()=>{yieldTimer=0;document.body.classList.remove('help-yield');fixedPrompt.classList.remove('fx-leave');renderFixedCountdown();
+  if(!dialog.hidden&&dialog.hasAttribute('data-help-receipt'))hidePanel();window.HongikSplitSync?.();notify();prepareOptions()};
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)done();else yieldTimer=setTimeout(done,200);
+ return true;
+}
 function notify(){
  if(event?.active&&seen!==current.id&&document.visibilityState==='visible'){
+  if(yieldHelp())return;
   seen=current.id;unread=dialog.hidden;
   launch.setAttribute('aria-label',window.HongikLocale?.t?.(event.title+' · 눌러서 상황·대응 보기')||event.title);
   launch.title=event.title;
@@ -731,7 +756,7 @@ const surveyGate=document.createElement('div');surveyGate.id='survey-gate';surve
 $('survey-gate-go').onclick=()=>{surveyGate.hidden=true;$('survey-reopen')?.click()};
 document.addEventListener('keydown',e=>{if(e.key!=='Enter'||e.isComposing||e.repeat)return;if(e.target.closest?.('input,textarea,select,dialog'))return;if(surveyGate.hidden)return;e.preventDefault();$('survey-gate-go').click()});
 const card=document.createElement('section');card.id='situation-card';card.hidden=true;card.setAttribute('aria-live','polite');
-card.innerHTML='<div class="sc-top"><small id="sc-title"></small><button type="button" id="sc-open">가능한 액션 보기</button></div><p id="sc-body" class="ko-subtitle"></p>';
+card.innerHTML='<div class="sc-top"><small id="sc-title"></small><button type="button" id="sc-open">가능한 액션 보기</button></div><p id="sc-body"></p>';
 document.querySelector('.visualization')?.append(card);card.addEventListener('animationend',()=>window.KoType?.refresh?.());
 const pane=document.createElement('section');pane.id='option-pane';
 pane.innerHTML='<h2 id="pane-title">차량 주행 옵션 선택하기</h2><div class="pane-card"><p id="pane-copy" class="ko-subtitle"></p><button type="button" id="pane-open" class="research-primary" hidden>주행 옵션 보기</button><div id="infotainment" role="group" aria-label="인포테인먼트" hidden></div></div>';
@@ -788,6 +813,42 @@ document.addEventListener('pointerdown',e=>{if(!np.hidden&&!np.contains(e.target
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!np.hidden)toggleNp(false)});
 addEventListener('resize',()=>{if(!np.hidden)placeNp()});
 function setSub(el,text){if(el&&el.dataset.raw!==text){el.dataset.raw=text;el.textContent=text;requestAnimationFrame(()=>window.KoType?.refresh?.())}}
+// Full-width drive view: the option pane slides in only while it has something to show (ready step, situation,
+// running request, Hongiki's panel, end summary) and slides out when it empties (midterm_panel.css, --pane-x).
+// Dialog changes come from clicks between state polls, so a MutationObserver re-checks them before the next paint.
+// A situation alone keeps the full view: its card shows over the road, and 가능한 액션 보기 opens the pane.
+let paneBusy=false;
+const PANE_VIEWS=['research-dialog','passenger-ready','research-ending'];
+// ?alert=c|d picks the situation card candidate for the full view, ?motion=1|2|3 the entrance strength of d
+// (midterm_panel.css). Both are remembered for the tab.
+for(const [key,ok,def] of [['alert',['c','d'],'c'],['motion',['1','2','3'],'2']]){let v=new URLSearchParams(location.search).get(key);try{if(v!=null)sessionStorage.setItem('hmi-sc-'+key,v);else v=sessionStorage.getItem('hmi-sc-'+key)}catch{}body.dataset[key]=ok.includes(v)?v:def}
+card.addEventListener('animationend',e=>{if(e.animationName==='sc-out'&&card.classList.contains('sc-out'))leaveDone?.()});
+const calm=matchMedia('(prefers-reduced-motion: reduce)');
+let leaveTimer=0,leaveDone=null;
+window.HongikSplitSync=()=>syncSplit();
+function syncSplit(){
+ const shown=id=>{const el=$(id);return Boolean(el)&&!el.hidden};
+ const full=!(paneBusy||shown('research-dialog')||shown('passenger-ready')||shown('research-ending')&&!body.classList.contains('post-drive'));
+ const aside=full&&!card.hidden&&!body.classList.contains('help-yield');
+ const wasFull=body.classList.contains('drive-full');
+ if(wasFull===full&&body.classList.contains('sc-aside')===aside)return;
+ const ready=document.documentElement.classList.contains('hmi-ready');
+ body.dataset.move=wasFull!==full?'pane':'card';
+ // Before the first frame is shown (hmi-ready) the layout switches without the slide.
+ if(!ready)body.style.transition='none';
+ body.classList.toggle('drive-full',full);body.classList.toggle('sc-aside',aside);
+ clearTimeout(leaveTimer);leaveDone=null;card.classList.remove('sc-out');card.style.removeProperty('min-height');
+ if(aside)body.classList.add('sc-big');
+ else if(body.classList.contains('sc-big')){
+  // The pane repeats the situation, so the card leaves as the pane comes in and stays away while it is open
+  // (midterm_panel.css hides it on the split view). It fades out where it is, holding its height because the
+  // dialog hides its button at the same moment; closing the pane brings the big card back with its entrance.
+  const gone=()=>{clearTimeout(leaveTimer);leaveDone=null;card.style.removeProperty('min-height');body.classList.remove('sc-big');card.classList.remove('sc-out')};
+  if(ready&&!card.hidden&&!calm.matches){card.style.setProperty('min-height',card.offsetHeight+'px','important');card.classList.add('sc-out');leaveDone=gone;leaveTimer=setTimeout(gone,3000)}
+  else gone();
+ }
+ if(!ready){getComputedStyle(body).getPropertyValue('--pane-x');body.style.transition=''}
+}
 function tick(){now.textContent='현재 시각 '+hhmm(new Date())}tick();setInterval(tick,15000);
 function update(d){
  if(!body.classList.contains('passenger-mode'))return;
@@ -808,6 +869,7 @@ function update(d){
  $('pane-open').hidden=!(active||running)||dialogOpen;
  pane.dataset.covered=String(dialogOpen||waiting||ending||survey);
  if(survey)body.classList.add('post-drive');else if(!ending)body.classList.remove('post-drive');
+ paneBusy=running;syncSplit();
  {const s=window.HongikSurvey?.state?.(),gate=$('survey-gate');if(gate)gate.hidden=!(complete===true&&s?.ready&&!s.open)}
  const lane=$('lane');if(lane&&lane.innerHTML.includes('왼쪽부터'))lane.innerHTML=lane.innerHTML.replace(' · 왼쪽부터','');
  // After a choice runs (applying, 20 s observation, stopping) the pane shows the final 2008:6506 layout.
@@ -842,7 +904,7 @@ function update(d){
  const typing=Boolean(document.querySelector('#experiment-request form:not([hidden]),#experiment-confirm:not([hidden])'));
  body.classList.toggle('typing',Boolean(typing));
 }
-function install(){body.classList.add('docked');const prev=window.CockpitUpdate;window.CockpitUpdate=d=>{prev?.(d);if(!d?.connected)return;data=d;try{update(d)}catch(e){console.warn('docked layout',e)};requestAnimationFrame(hmiReady)};setTimeout(()=>dispatchEvent(new Event('resize')),100)}
+function install(){body.classList.add('docked');new MutationObserver(list=>{if(body.classList.contains('passenger-mode')&&list.some(m=>PANE_VIEWS.includes(m.target.id)))syncSplit()}).observe(body,{subtree:true,attributes:true,attributeFilter:['hidden']});const prev=window.CockpitUpdate;window.CockpitUpdate=d=>{prev?.(d);if(!d?.connected)return;data=d;try{update(d)}catch(e){console.warn('docked layout',e)};requestAnimationFrame(hmiReady)};setTimeout(()=>dispatchEvent(new Event('resize')),100)}
 // Apply the passenger or operator class and the docked layout as soon as this script runs. The install
 // functions above wait for window load, and until then the old course_ui cockpit used to paint first.
 // midterm_panel.css keeps the page hidden until the first connected state is drawn (or 2 s at most),
