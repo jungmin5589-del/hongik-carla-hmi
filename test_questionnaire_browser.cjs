@@ -8,6 +8,8 @@ const {chromium} = require('node:module').createRequire(path.join(require('node:
 
 async function main() {
   const python = process.env.HONGIK_TEST_PYTHON || 'python';
+  const language=process.env.HONGIK_TEST_LANGUAGE||'ko';
+  const locale=language==='ko'?{strings:{}}:JSON.parse(execFileSync(python,['-I','-B','-X','utf8','-c','import sys,json;sys.path.insert(0,sys.argv[1]);from english_locale import catalog as en;from chinese_locale import catalog as zh;print(json.dumps(en() if sys.argv[2]=="en" else zh()))',__dirname,language],{encoding:'utf8'}));
   const spec = JSON.parse(execFileSync(python, ['-I', '-B', '-X', 'utf8', '-c',
     'import sys;sys.path.insert(0,sys.argv[1]);from questionnaire_spec import SURVEY; import json; print(json.dumps(SURVEY))',__dirname], {cwd: __dirname, encoding: 'utf8'}));
   const browser = await chromium.launch({channel: 'msedge', headless: true});
@@ -20,9 +22,11 @@ async function main() {
     await page.route('https://questionnaire.test/**', route => {
       const url = new URL(route.request().url());
       if (url.pathname === '/') return route.fulfill({contentType: 'text/html; charset=utf-8', body:
-        '<link rel="stylesheet" href="/midterm_panel.css"><style>:root{--u:1px;--fu:1px;--px:1px;--hdr:64px}body{margin:0}</style><body class="passenger-mode docked"><script src="/touch_hangul.js"></script><script src="/touch_pinyin.js"></script><script src="/touch_keyboard.js"></script><script src="/survey_ui.js"></script></body>'});
+        '<link rel="stylesheet" href="/midterm_panel.css"><style>:root{--u:1px;--fu:1px;--px:1px;--hdr:64px}body{margin:0}</style><body class="passenger-mode docked"><script src="/touch_hangul.js"></script><script src="/touch_pinyin.js"></script><script src="/touch_keyboard.js"></script><script src="/language.js"></script><script src="/survey_ui.js"></script></body>'});
       if (['/touch_hangul.js','/touch_pinyin.js','/touch_keyboard.js'].includes(url.pathname)) return route.fulfill({path:path.join(__dirname,url.pathname.slice(1))});
       if (url.pathname === '/midterm_panel.css') return route.fulfill({path:path.join(__dirname,'midterm_panel.css')});
+      if(url.pathname.startsWith('/api/language/'))return route.fulfill({json:locale});
+      if(url.pathname==='/language.js')return route.fulfill({path:path.join(__dirname,'language.js')});
       if (url.pathname === '/survey_ui.js') return route.fulfill({path: path.join(__dirname, 'survey_ui.js')});
       if (url.pathname === '/api/experiment/interview-question') return route.fulfill({json: {question: display}});
       if (url.pathname !== '/api/survey') return route.fulfill({status: 404});
@@ -49,6 +53,10 @@ async function main() {
         await question.waitFor();
         await question.locator('label').first().click();
       }
+      if(language!=='ko'){
+        const untranslated=await dialog.evaluate(el=>{const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),out=[];while(w.nextNode()){const n=w.currentNode;if(!/[가-힣]/.test(n.data)||n.parentElement.closest('script,style,textarea,[data-no-translate]'))continue;const r=document.createRange();r.selectNode(n);if([...r.getClientRects()].some(x=>x.width&&x.height))out.push(n.data.trim())}return out});
+        assert.deepEqual(untranslated,[],language+' survey');
+      }
       await dialog.locator('#survey-submit').click();
       await page.locator('#survey-thanks').waitFor();
       assert.equal(await dialog.locator('#survey-next').isVisible(), false);
@@ -58,7 +66,7 @@ async function main() {
       assert(bounds.y>=64&&bounds.y+bounds.height<=1600,'completion text stays on screen');
       assert.equal(await dialog.evaluate(element => getComputedStyle(element).backgroundColor), 'rgb(255, 255, 255)');
     }
-    await page.goto('https://questionnaire.test/');
+    await page.goto('https://questionnaire.test/?lang='+language);await page.evaluate(()=>window.HongikLocale.ready);
     await update();
     const roundIds = spec.on.questions.filter(q => q.audience === 'tablet').map(q => q.id);
     await page.locator('#post-drive-survey').waitFor();
@@ -68,7 +76,7 @@ async function main() {
     assert.equal(await page.locator('#survey-thanks').isVisible(), true);
     display = {id: 'shown', label: '그 대응을 고르신 이유가 무엇인가요?'};
     await page.locator('#survey-verbal').waitFor();
-    assert.equal(await page.locator('#survey-verbal-title').textContent(), display.label);
+    assert.equal(await page.locator('#survey-verbal-title').textContent(), locale.strings[display.label]||display.label);
     display = null;
     await page.locator('#survey-thanks').waitFor();
     session = 'round-2';
@@ -82,7 +90,7 @@ async function main() {
     await answer(spec.final.questions.map(q => q.id));
     assert.equal(await page.locator('#touch-keyboard').isVisible(),false);
     assert.equal(Object.keys(records['final-session'].answers).length, 9);
-    assert.match(await page.locator('#survey-thanks-message').textContent(),/마지막 설문 제출이 완료/);
+    assert.equal(await page.locator('#survey-thanks-message').textContent(),locale.strings['마지막 설문 제출이 완료되었습니다. 감사합니다.']||'마지막 설문 제출이 완료되었습니다. 감사합니다.');
     fs.mkdirSync(path.join(__dirname,'validation/survey-completion'),{recursive:true});
     await page.screenshot({path:path.join(__dirname,'validation/survey-completion/final.png')});
     await page.reload();await update();await page.locator('#survey-thanks').waitFor();

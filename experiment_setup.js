@@ -15,14 +15,14 @@
  if(typeof module!=='undefined'&&module.exports){module.exports={RunProgress};return}
  const $=id=>document.getElementById(id),labels=['연습\n2분','S1 정체\nAI OFF','S1 정체\nAI ON','S2 졸음운전\nAI OFF','S2 졸음운전\nAI ON'];
  let saved={};try{saved=JSON.parse(sessionStorage.getItem('lab-final-progress')||'{}')}catch{}
- const progress=new RunProgress(saved);let selecting=false,endArmed=0,latest=null;
+ const progress=new RunProgress(saved);let selecting=false,endArmed=0,latest=null,polling=false,pollTimer=null,lastSpeechCheck=0;
  function persist(){sessionStorage.setItem('lab-final-progress',JSON.stringify(progress.json()))}
  function marks(){
   const next=[0,1,2,3,4].find(i=>!progress.done.has(i));
   for(const [i,b] of [...$('rounds').children].entries()){b.classList.toggle('current',i===progress.current);b.classList.toggle('done',progress.done.has(i)&&i!==progress.current);b.classList.toggle('next',i===next&&i!==progress.current);const state=i===progress.current?'진행 중':progress.done.has(i)?'완료':i===next?'다음':'대기';b.dataset.stateLabel=window.HongikLocale?.t(state)||state}
   $('now-round').textContent=progress.current===null?'선택 전':labels[progress.current].replace('\n',', ');
  }
- async function get(path,allowUnavailable=false){const r=await fetch(path),d=await r.json();if(!r.ok||(!allowUnavailable&&d.error))throw Error(d.error||'연결을 확인해 주세요.');return d}
+ async function get(path,allowUnavailable=false){const r=await fetch(path,{signal:AbortSignal.timeout(5000)}),d=await r.json();if(!r.ok||(!allowUnavailable&&d.error))throw Error(d.error||'연결을 확인해 주세요.');return d}
  async function post(path,body){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json();if(!r.ok||d.error)throw Error(d.error||'요청을 처리하지 못했어요.');return d}
  for(let i=0;i<labels.length;i++){
   const b=document.createElement('button');b.textContent=labels[i];
@@ -37,7 +37,7 @@
     if(progress.owner!==owner)progress.reset(owner);
     await post('/api/select',{experiment_index:i,option_order:Number($('order').value),open_navigation:true,language:$('passenger-language').value,voice_output:$('voice-output').value});
     progress.select(i);persist();marks();$('status').textContent=labels[i].replace('\n',', ')+' 준비 중';
-   }catch(e){$('status').textContent=e.message}finally{selecting=false}
+   }catch(e){$('status').textContent=e.message}finally{selecting=false;poll()}
   };$('rounds').append(b);
  }
  $('new-participant').onclick=async()=>{
@@ -57,6 +57,7 @@
   return 'PC 저장 중 · Google Drive 연결 미설정';
  }
  async function poll(){
+  if(polling)return;clearTimeout(pollTimer);polling=true;
   try{
    const s=await get('/api/experiment/status');latest=s;
    if(s.participant&&progress.owner===s.participant.id&&!$('name').value)$('name').value=s.participant.name;
@@ -69,9 +70,13 @@
    $('recording-state').textContent=s.recording?'현재 회차: 참가자 기록 저장 중 · 설문과 UX·주행 신호를 같은 회차에 보관':s.phase==='live'?'현재 회차: 참가자 없는 테스트 · 설문은 실험 DB에 저장되지 않음':'참가자 ID를 등록하고 회차를 선택하면 실험 기록이 저장됩니다.';
    $('recording-state').dataset.recording=String(s.recording);$('sync-state').textContent=syncText(s.sync||{});
    $('build-state').textContent='실행 버전 '+s.revision+' · 모션 '+(s.motion_enabled?'ON':'OFF');
-   const v=await get('/api/stt/status',true);$('speech').textContent=v.state==='ready'?'로컬 STT 준비 완료 (한국어, 영어, 중국어)':v.error||'음성 모델 준비 중 또는 대기 중';
+   // Speech-model status must not delay trial buttons or recording status.
+   if(Date.now()-lastSpeechCheck>10000){lastSpeechCheck=Date.now();get('/api/stt/status',true).then(v=>{
+    $('speech').textContent=v.state==='ready'?'로컬 STT 준비 완료 (한국어, 영어, 중국어)':v.error||'음성 모델 준비 중 또는 대기 중';
+   }).catch(()=>{$('speech').textContent='음성 모델 준비 중 또는 대기 중'})}
+
   }catch(e){$('status').textContent='실행 서버 연결을 확인해 주세요. '+e.message}
-  setTimeout(poll,3000);
+  polling=false;pollTimer=setTimeout(poll,1000);
  }
  addEventListener('hongik-language-changed',marks);
  marks();poll();

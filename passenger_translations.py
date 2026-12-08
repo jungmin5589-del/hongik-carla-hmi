@@ -387,6 +387,86 @@ UI를 사용한 후 상황에 대한 불안감이 감소했다.|I felt less anxi
 전반적으로 해당 UI의 사용 경험에 만족했다.|Overall, I was satisfied with my experience of the interface.|总体而言，我对使用该界面的体验感到满意。
 예시 문장 중에 내가 원하던 게 있었다.|One of the example phrases matched what I wanted.|示例语句中有符合我意愿的选项。'''
 
+ROWS += '\n' + '''서행 상태 유지하기|Keep driving slowly|保持缓慢行驶
+차량의 현재 판단에 따른 주행 상태를 유지해요|Maintain the current driving behavior based on the vehicle’s assessment.|根据车辆当前的判断，保持现有行驶状态。
+1차로로 차선 변경하기|Change into lane 1|变道至1车道
+안전한 공간이 확보되면 1차로로 이동해요|Move into lane 1 when a safe gap is available.|出现安全空隙后驶入1车道。
+앞차에 상향등 깜빡이기|Flash the high beams at the vehicle ahead|向前车闪烁远光灯
+앞차에 상향등을 두 번 점멸한 뒤 회차를 종료해요.|Flash the high beams twice at the vehicle ahead, then end the trial.|向前车闪烁两次远光灯，然后结束本轮实验。
+안전거리 넓혀 유지하기|Increase and maintain a safe following distance|拉大并保持安全车距
+옆 차로로 추월하기|Overtake using the adjacent lane|从相邻车道超车
+안전한 공간이 확보되면 옆 차로로 이동해 이상 주행 차량을 지나가요|When a safe gap is available, move into the adjacent lane and pass the erratically driven vehicle.|出现安全空隙后驶入相邻车道，超过行驶异常的车辆。
+앞차에 경적 울리기|Sound the horn at the vehicle ahead|向前车鸣笛
+경적을 한 번 울려 앞차에게 주의 알림을 보내요|Sound the horn once to alert the driver ahead.|鸣笛一次，提醒前车驾驶员注意。
+요청을 확인했어요|Request acknowledged|已确认请求
+취소|Cancel|取消
+길가에 정차|Stop at the roadside|在路边停车
+설문하기|Take the survey|填写问卷
+재생 중인 음악이 없습니다|No music is playing|当前没有播放音乐
+실행하면 입력 내용을 기록하고 정차 후 회차를 종료합니다.|Your input will be recorded and the trial will end after stopping.|确认执行后将记录您输入的原文，并在停车后结束本轮实验。
+응답이 제출되었습니다. 진행자의 다음 안내를 기다려 주세요.|Your responses have been submitted. Please wait for the researcher’s next instructions.|回答已提交。请等待研究人员的下一步指示。
+마지막 설문 제출이 완료되었습니다. 감사합니다.|Your final survey has been submitted. Thank you.|最终问卷已提交。谢谢。
+테스트 응답이 제출되었습니다. 진행자의 다음 안내를 기다려 주세요.|Test responses have been submitted. Please wait for the researcher’s next instructions.|测试回答已提交。请等待研究人员的下一步指示。
+예|Yes|是
+전혀 그렇지 않음|Not at all|完全不是
+매우 그러함|Very much so|非常符合
+저장되지 않았어요.|Could not save.|保存失败。
+기록 서버 연결을 확인해 주세요.|Check the recording server connection.|请检查记录服务器连接。
+(저장됨)|(Saved)|（已保存）
+완료한 회차를 선택해 인터뷰를 기록하세요.|Select a completed trial to record the interview.|请选择已完成的轮次，记录访谈。
+주행이 끝나면 해당 회차의 인터뷰를 기록할 수 있어요.|You can record this trial’s interview after the drive ends.|行驶结束后即可记录本轮访谈。
+마지막 설문 제출 완료|Final survey submitted|最终问卷已提交
+태블릿에서 응답 대기 중|Waiting for responses on the tablet|正在等待平板上的回答
+녹화 인터뷰를 저장하면 마지막 설문을 시작할 수 있어요.|Save the recorded interview to start the final survey.|保存录像访谈记录后即可开始最终问卷。
+모든 본 주행 후 녹화 인터뷰를 열 수 있어요.|The recorded interview is available after all main trials.|完成所有正式行驶后即可打开录像访谈。
+인터뷰 기록을 불러오지 못했어요.|Could not load interview records.|无法加载访谈记录。
+주행 시간(초)|Driving time (seconds)|行驶时间（秒）
+질문 띄우기|Show question|显示问题
+녹화 인터뷰|Recorded interview|录像访谈
+인터뷰|Interview|访谈
+저장했어요.|Saved.|已保存。
+회차별 인터뷰|Trial interviews|每轮访谈
+다음 질문은 말로 대답해 주시면 됩니다|Please answer the following question aloud.|请口头回答以下问题。
+사용 기록 저장을 확인한 뒤 다음 회차를 선택해 주세요.|Confirm that interaction records are saved before selecting the next trial.|请确认操作记录已保存，再选择下一轮。
+사용 기록 저장이 지연되고 있어요. 주행 연결을 확인해 주세요.|Saving interaction records is delayed. Please check the driving connection.|操作记录保存延迟。请检查行驶连接。
+카메라와 주행 제어를 준비하고 있어요. 잠시 후 출발해 주세요.|Preparing the cameras and vehicle control. Please wait until ready before departing.|正在准备摄像头和车辆控制。请等待准备完成后再出发。
+주행 후 설문을 제출한 뒤 다음 회차를 선택해 주세요.|Submit the post-drive survey before selecting the next trial.|请先提交行驶后问卷，再选择下一轮。
+현재 회차가 끝난 뒤 다음 회차를 준비해 주세요.|Wait for the current trial to end before preparing the next one.|请等待当前轮次结束后再准备下一轮。
+시나리오를 준비하고 있어요.|Preparing the scenario.|正在准备场景。
+참가자가 바뀌었어요. 시나리오를 다시 선택해 주세요.|The participant has changed. Please select the scenario again.|参与者已更改。请重新选择场景。'''
+
+ROWS += '\n' + '''AI O 회차마다 (S1, S2 각각)|For each AI ON trial (S1 and S2)|每个AI开启轮次（S1和S2分别）
+AI 알림을 봤나요?|Did you see the AI alert?|您看到AI提示了吗？
+AI가 없던 주행과 비교하면 어땠나요?|How did it compare with driving without AI?|和没有AI的那轮行驶相比，感觉如何？
+O1a에 예라고 답했을 때|If O1a was answered Yes|O1a回答“是”时
+X3a에 예라고 답했을 때|If X3a was answered Yes|X3a回答“是”时
+같은 상황의 AI X 회차를 먼저 탔을 때|If the same scenario with AI OFF was completed first|先完成相同场景的AI关闭轮次时
+개입했다면 왜 그 대응을 골랐나요?|If you intervened, why did you choose that response?|如果您进行了干预，为什么选择那种应对方式？
+고른 대응이 원래 하고 싶던 것과 얼마나 비슷했나요?|How close was your chosen response to what you originally wanted?|所选的应对方式与您原先想做的有多相似？
+누르기 전에 어떤 결과를 예상했나요?|What outcome did you expect before tapping?|点击之前您预期会有什么结果？
+누른 순간 녹화 10초를 보여준 뒤 물음|Ask after showing 10 seconds of video around the tap|播放点击时刻附近的10秒录像后提问
+막히는 상황과 졸음운전 상황에서 느낌이 달랐나요?|Did you feel differently in congestion and in the drowsy-driving scenario?|在拥堵场景和疲劳驾驶场景中，您的感受有不同吗？
+무슨 일이 있었나요?|What happened?|发生了什么事？
+보여준 거 중에 고르기|Choose from the options shown|从显示的选项中选择
+상황을 내가 통제할 수 있다고 느꼈나요?|Did you feel in control of the situation?|您觉得自己能够掌控局面吗？
+상황을 얼마나 이해할 수 있었나요?|How well could you understand the situation?|您对当时情况理解到什么程度？
+선택지를 골라 개입했을 때 (주행 기록)|If an option was selected to intervene (driving record)|选择选项进行干预时（行驶记录）
+설명만 보고 더 하지 않았다면 이유는 무엇인가요?|If you only read the explanation, why did you stop there?|如果只看了说明而未继续操作，原因是什么？
+알려만 달라고 하기|Ask only to be notified|只要求提醒
+알림을 누르지 않았다면 이유는 무엇인가요?|If you did not tap the alert, why not?|如果您没有点击提示，原因是什么？
+알림을 누르지 않았을 때 (주행 기록)|If the alert was not tapped (driving record)|未点击提示时（行驶记录）
+알림을 눌러 설명만 보고 선택지를 고르지 않았을 때 (주행 기록)|If the alert was opened but no response selected (driving record)|打开提示查看说明但未选择应对选项时（行驶记录）
+알림을 언제 봤나요?|When did you see the alert?|您是什么时候看到提示的？
+알림이 뜬 순간 녹화 10초를 보여준 뒤 물음|Ask after showing 10 seconds of video around the alert|播放提示出现时刻附近的10秒录像后提问
+알림이나 선택지를 누른 기록이 있을 때 (주행 기록)|If an alert or option tap was recorded (driving record)|记录到点击提示或选项时（行驶记录）
+이 카드 2장을 쓰고 싶은 순서대로 순위를 매겨 주세요.|Rank these two cards in the order you would want to use them.|请按您想使用的顺序为这两张卡片排序。
+이때 무슨 생각 하셨어요?|What were you thinking at that moment?|您当时在想什么？
+직접 말했다면 왜 말했나요? 버튼만 썼다면 왜 말하기를 쓰지 않았나요?|If you spoke, why did you choose to speak? If you only used buttons, why did you not use speech?|如果使用了语音，为什么选择说话？如果只用了按钮，为什么没有使用语音？
+차에게 무언가 하고 싶었던 순간이 있었나요? 있었다면 언제였나요?|Was there a moment when you wanted the car to do something? If so, when?|有没有哪个时刻，您想让车做点什么？如果有，是什么时候？
+차의 주행에 얼마나 끼어들고 싶었나요?|How much did you want to intervene in the driving?|您有多想介入车辆的行驶？
+참가자가 한 말 그대로 받아 적기|Record the participant’s exact words|逐字记录参与者的原话
+할 수 있었다면 차에게 뭐라고 했을 것 같나요? (참가자 말 그대로 적기)|What would you have said to the car if you could? (Record the participant’s exact words)|如果可以，您会对车说什么？（记录参与者原话）'''
+
 def strings(language):
     column = {'en': 1, 'zh': 2}[language]
     rows = (line.split('|') for line in ROWS.splitlines())

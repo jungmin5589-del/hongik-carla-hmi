@@ -154,5 +154,36 @@ class QuestionnaireTests(TestCase):
             self.assertEqual(response,[{'ok':True}],path)
 
 
+    def test_recording_on_round_selection_waits_for_survey_then_advances(self):
+        import io,json,queue,threading
+        from native_carla import handler
+        from ux_recording import capture_late
+        self.bridge.lock=threading.RLock();self.bridge.command={'mode':'paused'}
+        self.bridge.pending=queue.Queue()
+        for index in (1,2,3):
+            trial=self.round(index,'AI_ON' if index==2 else 'AI_OFF','night' if index==3 else 'congestion')
+            self.bridge.scenario.elapsed=60
+            self.bridge.state={'phase':'live'}
+            def select():
+                body=json.dumps({'experiment_index':index+1,'language':'en','open_navigation':False}).encode()
+                request=object.__new__(handler(self.bridge))
+                request.path='/api/select';request.headers={'Content-Length':str(len(body))};request.rfile=io.BytesIO(body)
+                response=[];request.send=lambda data,**kw:response.append((data,kw.get('code',200)))
+                request.do_POST();return response[0]
+            self.assertEqual(select()[1],400)
+            self.assertTrue(self.bridge.pending.empty())
+            self.submit()
+            data,status=select();self.assertEqual(status,200);self.assertTrue(data['accepted'])
+            self.assertEqual(self.bridge.experiment_spec['index'],index+1)
+            self.assertEqual(self.bridge.experiment_spec['language'],'en')
+            self.assertEqual(self.store.current_participant()['id'],self.owner)
+            self.assertEqual(self.bridge.pending.get_nowait()[0],'profile')
+            capture_late(self.store,{'session_id':trial,'events':[{'event_id':f'late-round-{index}','kind':'interaction','client_elapsed_s':59}]})
+            self.assertEqual(self.store.detail(trial)[-1]['trial_id'],trial)
+        with self.store.db() as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM surveys WHERE submitted_utc IS NOT NULL').fetchone()[0],3)
+            self.assertEqual(db.execute('SELECT COUNT(DISTINCT participant_id) FROM trials').fetchone()[0],1)
+
+
 if __name__ == '__main__':
     main()
