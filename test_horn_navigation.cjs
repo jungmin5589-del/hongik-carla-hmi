@@ -10,7 +10,7 @@ const sound=Object.create(SceneAudio.prototype);Object.assign(sound,{session:'te
 const data={nurec:{mode:'auto',scenario:{session:'test',id:'congestion_long',horn_count:1,horn_duration_s:2.2,elapsed_s:20,context:{rattle_active:true}}}};
 sound.update(data);sound.update(data);
 assert.equal(sound.hornPlayed,1,'Visible navigation plays each horn exactly once');
-assert.deepEqual(oscillators.map(o=>o.frequency.value),[350,440]);assert.ok(gain.includes(.17));assert.equal(sound.mechanical,undefined,'Congestion must not use the mechanical rattle effect');
+assert.deepEqual(oscillators.map(o=>o.frequency.value),[350,440]);assert.ok(gain.includes(.27));assert.equal(sound.mechanical,undefined,'Congestion must not use the mechanical rattle effect');
 sound.anticipatedHorn=2;data.nurec.scenario.horn_count=2;sound.update(data);assert.equal(sound.hornPlayed,1,'A locally started click horn is not replayed by the next server frame');
 ctx.currentTime=2.23;oscillators[0].onended();assert.equal(events.length,0);oscillators[1].onended();assert.equal(events.length,1);assert.equal(events[0].type,'hongik-horn-ended');assert.equal(events[0].detail.session,'test');
 console.log('PASS horn completion event, audible dual-tone horn in visible navigation, no duplicate and no mechanical rattle');

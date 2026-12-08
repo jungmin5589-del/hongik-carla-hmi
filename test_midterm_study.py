@@ -129,6 +129,18 @@ class MidtermTests(unittest.TestCase):
         self.assertEqual(self.sc.study.targets(30.,0.)[0],0.)
         self.cmd('study_horn_finished');self.assertEqual(self.sc.horn_count,1)
 
+    def test_s2_long_horn_does_not_timeout_before_three_seconds(self):
+        self.sc.profile='night';self.b.profile='night'
+        self.select('study_horn')
+        with patch('midterm_study.time.monotonic',return_value=100.):self.cmd('study_horn')
+        self.assertEqual(self.sc.public()['horn_duration_s'],3.)
+        self.assertEqual(self.sc.study.horn_duration,3.)
+        with patch('midterm_study.time.monotonic',return_value=103.1):self.sc.study.tick(.1,True)
+        self.assertFalse(self.sc.completed)
+        self.cmd('study_horn_finished')
+        self.assertTrue(self.sc.completed)
+        self.assertEqual(self.sc.completion_reason,'horn_audio_finished')
+
     def test_horn_without_browser_ack_ends_promptly_without_claiming_audio_success(self):
         self.sc.profile='congestion';self.b.profile='congestion'
         self.select('study_horn')

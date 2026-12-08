@@ -38,6 +38,7 @@ from fallen_cargo import CargoScenario, CargoActor, OPTIONS as CARGO_OPTIONS, na
 from lab_settings import sun_altitude
 from research_store import ResearchStore
 from runtime_version import REVISION
+from scene_audio_config import horn_duration
 from traffic_intro import AMBIENT_TRAFFIC,ONSET_SECONDS,INTRO_GAP,NOVICE_GAP,DROWSY_GAP,blend,following_gap,truck_formation,lead_targets,intro_seconds,intro_gap,cruise_speed
 from traffic_intro import fast_positions,passing_speed,limited_offset,large_vehicle_positions,large_vehicle_speed,convoy_speed,FAST_FRONT,FAST_REAR,FAST_HEADWAYS
 from passing_traffic import recycle_destination,PassingRelease,paced_speed
@@ -149,7 +150,7 @@ class NativeScenario(Scenario2):
             result = dict(id=self.TYPE_ID, session=self.session, enabled=True, onset=self.onset,
                           elapsed_s=round(self.elapsed, 2), onset_elapsed_s=round(self.onset_elapsed,2) if getattr(self,'onset_elapsed',None) is not None else None, duration_s=300, remaining_s=max(0,300-self.elapsed),
                           gap_m=round(self.gap, 2), target_gap_m=self.desired_gap, horn_count=self.horn_count,
-                          horn_duration_s=2.2 if self.profile=='congestion' else .4,
+                          horn_duration_s=horn_duration(self.profile),
                           collision_count=self.collision_count,
                           action=self.last_action, action_complete=self.action_complete, feedback=self.feedback,
                           completed=self.completed, completion_reason=self.completion_reason,

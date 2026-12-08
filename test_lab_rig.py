@@ -9,10 +9,23 @@ class RigTests(unittest.TestCase):
     def test_original_carpool_daylight_and_night_are_separate(self):
         self.assertEqual(sun_altitude('carpool'),12);self.assertEqual(sun_altitude('night'),-8)
     def test_source_calibration_and_adjacent_edges(self):
-        cfg=DEFAULTS;y=view_yaws(cfg);self.assertEqual(list(y.values()),[-66,6,78])
+        cfg=DEFAULTS;y=view_yaws(cfg);self.assertEqual(list(y.values()),[-72,0,72])
         self.assertEqual(y['left']+cfg['fov']/2,y['center']-cfg['fov']/2)
         self.assertEqual(y['center']+cfg['fov']/2,y['right']-cfg['fov']/2)
         self.assertFalse(cfg['motion_enabled'])
+    def test_centered_mode_survives_legacy_local_calibration(self):
+        from unittest.mock import patch
+        import lab_settings
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            (root/'lab.local.json').write_text(json.dumps(dict(yaw=6.,eye=[0.,-.35,1.2])))
+            with patch.object(lab_settings,'ROOT',root):
+                cfg=lab_settings.settings()
+                self.assertEqual(cfg['eye'],[0.,0.,1.2]);self.assertEqual(cfg['yaw'],0.)
+                (root/'lab.local.json').write_text(json.dumps(dict(centered_view=False,yaw=4.,eye=[0.,-.2,1.2])))
+                cfg=lab_settings.settings()
+                self.assertEqual(cfg['eye'],[0.,-.2,1.2]);self.assertEqual(cfg['yaw'],4.)
+
     def test_no_normal_monitor_is_mistaken_for_surround(self):
         self.assertIsNone(surround_rect([[0,0,1920,1080],[1920,0,2560,1440]]))
         self.assertEqual(surround_rect([[0,0,1920,1080],[1920,-1080,5760,1080]]),[1920,-1080,5760,1080])

@@ -7,6 +7,7 @@ from native_alignment import cached_map,actor_route_distance
 import math,time
 
 from action_outcome import ActionOutcome
+from scene_audio_config import horn_duration
 
 
 def option(key, label, detail):
@@ -263,7 +264,7 @@ class StudyRequests:
           'delegate':'정지 후 주변 공간이 확보되면 회피해요.'}[action]
         if action=='horn':
             self.finish_after_horn=True;self.horn_started_wall=time.monotonic()
-            self.horn_duration=2.2 if profile=='congestion' else .4
+            self.horn_duration=horn_duration(profile)
         sc.feedback=self.feedback;sc.log('request_execution_started',action=action,repeat_count=self.repeat_count)
 
     def finish_horn(self,confirmed=True):

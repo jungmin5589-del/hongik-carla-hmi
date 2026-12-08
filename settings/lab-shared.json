@@ -20,10 +20,10 @@
     720
   ],
   "fov": 72.0,
-  "yaw": 6.0,
+  "yaw": 0.0,
   "eye": [
     0.0,
-    -0.35,
+    0.0,
     1.2
   ],
   "carpool_eye": [
@@ -34,5 +34,6 @@
   "pitch": -4.0,
   "fps": 30,
   "source": "VLA-XAI-HMI-in-PiL_AutoUI26-v0.9.1: launch_viewer.py / viewer.py",
-  "motion_enabled": false
+  "motion_enabled": false,
+  "centered_view": true
 }

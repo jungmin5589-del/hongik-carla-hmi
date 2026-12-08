@@ -91,7 +91,7 @@
   horn(duration=.4){
    duration=Math.max(.4,Math.min(3,Number(duration)||.4));const start=this.ctx.currentTime,session=this.session;
    const mix=this.ctx.createGain(),filter=this.ctx.createBiquadFilter();filter.type='lowpass';filter.frequency.value=1800;
-   mix.gain.setValueAtTime(0,start);mix.gain.linearRampToValueAtTime(.17,start+.035);mix.gain.setValueAtTime(.17,start+duration-.1);mix.gain.linearRampToValueAtTime(0,start+duration);
+   mix.gain.setValueAtTime(0,start);mix.gain.linearRampToValueAtTime(.27,start+.035);mix.gain.setValueAtTime(.27,start+duration-.1);mix.gain.linearRampToValueAtTime(0,start+duration);
    mix.connect(filter).connect(this.ctx.destination);let active=2;
    for(const freq of [350,440]){const o=this.ctx.createOscillator();o.type='triangle';o.frequency.value=freq;o.connect(mix);this.hits.add(o);
     o.onended=()=>{this.hits.delete(o);o.disconnect();if(--active===0){mix.disconnect();filter.disconnect();if(this.session===session&&this.ctx.currentTime>=start+duration-.03)root.dispatchEvent?.(new CustomEvent('hongik-horn-ended',{detail:{session}}))}};o.start(start);o.stop(start+duration+.02)}
