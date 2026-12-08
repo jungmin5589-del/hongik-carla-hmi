@@ -324,7 +324,7 @@ class NativeBridge:
         self.presentation='midterm';self.condition='B'
         self.language='ko';self.research=ResearchStore()
         self.command={'mode':'paused'};self.profile=None;self.scenario=None;self.ego=None
-        self.beam_panels=();self.vehicles=[];self.pedestrian=None;self.cargo=None;self.camera=None;self.rig=None;self.collision=None;self.world=None;self.route=None;self.ego_s=100.
+        self.beam_panels=();self.vehicles=[];self.lead_driver=None;self.pedestrian=None;self.cargo=None;self.camera=None;self.rig=None;self.collision=None;self.world=None;self.route=None;self.ego_s=100.
         self.pending=queue.Queue();self.navigation=NativeNavigation(self);self.camera_generation=0
         self.run_dir=ROOT/'native-runs'/time.strftime('%Y%m%d-%H%M%S')
         self.run_dir.mkdir(parents=True,exist_ok=True)
@@ -400,6 +400,7 @@ class NativeBridge:
         if not timing_failed:self.signal_timing=None
         self.camera_generation+=1
         if self.rig:self.rig.close();self.rig=None;self.camera=None
+        if getattr(self,'lead_driver',None):self.lead_driver.destroy();self.lead_driver=None
         if self.cargo:self.cargo.destroy();self.cargo=None
         if self.pedestrian:self.pedestrian.destroy();self.pedestrian=None
         owned=[self.camera,self.collision,*self.fleet_sensors,*[v['actor'] for v in self.vehicles]]
@@ -493,6 +494,14 @@ class NativeBridge:
                 self.scenario.log('cargo_loaded',actor_id=self.cargo.actor.id)
             elif profile=='rattle':self.scenario.shoulder_offset=find_shoulder(self.route,self.world.get_map(),self.ego_s+35.)
             else:self.spawn('vehicle.nissan.micra',100+self.scenario.desired_gap+4.2,0.,'lead',color='220,223,226')
+            if profile in ('congestion','night'):
+                from lead_driver import LeadDriver
+                try:
+                    self.lead_driver=LeadDriver(self.world,self.vehicles[1]['actor'],profile)
+                    self.scenario.log('lead_driver_ready',model=self.lead_driver.model)
+                except (RuntimeError,ValueError,KeyError,AttributeError) as error:
+                    # A decorative asset must never interfere with the vehicle guard.
+                    self.scenario.log('lead_driver_unavailable',reason=type(error).__name__)
             if profile=='congestion':
                 # Two dense passing columns. Keep enough off-camera vehicles for
                 # a continuous wall without adding actors during the drive.
