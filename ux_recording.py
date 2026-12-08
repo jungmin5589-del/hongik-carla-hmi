@@ -66,29 +66,54 @@ def clean_event(row):
     return ident,result
 
 
+def capture_request(bridge, body):
+    with bridge.lock:
+        sc = bridge.scenario
+        if sc and body.get('session_id') == sc.session:
+            return capture(bridge, body)
+        store = bridge.research
+    # Retried records for a stopped/replaced trial can wait for SQLite without
+    # preventing the current trial from receiving vehicle controls.
+    return capture_late(store, body)
+
+
+def capture_late(store, body):
+    session = body.get('session_id'); rows = body.get('events')
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 20:
+        raise ValueError('Invalid UX batch')
+    cleaned = [clean_event(row) for row in rows]
+    with store.db() as db:
+        trial = db.execute('SELECT id FROM trials WHERE id=?', (session,)).fetchone()
+    if not trial:
+        raise ValueError('현재 주행에서 다시 기록해 주세요.')
+    from research_store import utc
+    import time
+    for _, event in cleaned:
+        drive = dict(event.get('ui_drive') or {})
+        drive['source'] = 'late UX batch; frozen display state, not new scene'
+        entry = (session, 'ux_'+event['kind'], event.get('client_elapsed_s', 0.),
+                 {'ux': event, 'driving': drive}, None, (utc(), time.monotonic()))
+        if store.event_worker is not None:
+            store.event_queue.put_nowait(entry)
+        else:
+            store.event(*entry)
+    # The existing unique event index also deduplicates retried late batches.
+    return dict(accepted=True, recording=True, count=len(cleaned))
+
+
 def capture(bridge,body):
     sc=bridge.scenario;session=body.get('session_id')
     rows=body.get('events')
     if not isinstance(rows,list) or not 1<=len(rows)<=20:raise ValueError('Invalid UX batch')
     cleaned=[clean_event(row) for row in rows]
     late=not sc or session!=sc.session
-    if late:
-        with bridge.research.db() as db:
-            trial=db.execute('SELECT completed FROM trials WHERE id=?',(session,)).fetchone()
-        if not trial or not trial['completed']:raise ValueError('현재 주행에서 다시 기록해 주세요.')
-    elif not getattr(sc,'research_participant_id',None):return dict(accepted=True,recording=False,count=0)
+    if late:return capture_late(bridge.research,body)
+    if not getattr(sc,'research_participant_id',None):return dict(accepted=True,recording=False,count=0)
     receipts=getattr(bridge,'ux_receipts',None)
     if receipts is None:bridge.ux_receipts=receipts={}
     seen=receipts.setdefault(session,set());count=0
     for ident,event in cleaned:
         if ident in seen:continue
-        if late:
-            # A tablet may finish sending after the operator changes scenes.
-            # Its own frozen display snapshot belongs to the OLD trial, never
-            # attach the new scene's positions to that old passenger action.
-            drive=dict(event.get('ui_drive') or {})
-            drive['source']='late UX batch; frozen display state, not new scene'
-            bridge.research.event(session,'ux_'+event['kind'],event.get('client_elapsed_s',0.),{'ux':event,'driving':drive})
-        else:sc.log('ux_'+event['kind'],ux=event)
+        sc.log('ux_'+event['kind'],ux=event)
         seen.add(ident);count+=1
     return dict(accepted=True,recording=True,count=count)

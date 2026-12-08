@@ -2,6 +2,8 @@
 import json
 import math
 import tempfile
+from copy import copy
+from types import SimpleNamespace
 from uuid import uuid4
 
 from questionnaire_spec import SURVEY
@@ -33,7 +35,20 @@ def attach_test(bridge, scenario, profile, condition, setting):
     scenario.research_participant_id = None
 
 
+def read_questionnaire(bridge, reader, *args, **kwargs):
+    # Freeze scene/owner identity briefly; database drains and HTTP writes must
+    # never own the vehicle controller lock. A later poll sees a new scene.
+    with bridge.lock:
+        view = SimpleNamespace(research=bridge.research, scenario=copy(bridge.scenario),
+                               profile=bridge.profile, condition=bridge.condition,
+                               experiment_spec=dict(getattr(bridge, 'experiment_spec', None) or {}),
+                               questionnaire_read_store=active_store(bridge))
+    return reader(view, *args, **kwargs)
+
+
 def active_store(bridge):
+    if hasattr(bridge, 'questionnaire_read_store'):
+        return bridge.questionnaire_read_store
     participant = bridge.research.current_participant()
     if participant:
         return bridge.research, participant['id'], True

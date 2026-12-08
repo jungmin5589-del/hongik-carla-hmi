@@ -47,4 +47,60 @@ class UXTests(unittest.TestCase):
         self.assertNotIn('raw_text',e);self.assertNotIn('keys',e);self.assertNotIn('token',e)
 
 
+    def test_interrupted_trial_late_records_survive_and_deduplicate(self):
+        body=self.batch(); self.bridge.scenario=NS(session='replacement')
+        capture(self.bridge,body); capture(self.bridge,body)
+        rows=self.store.detail(self.sc.session)
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0]['trial_id'],self.sc.session)
+        self.assertEqual(rows[0]['elapsed_s'],47.6)
+        self.assertEqual(json.loads(rows[0]['details'])['driving']['speed_kph'],34.)
+        with self.store.db() as db:
+            self.assertEqual(db.execute('SELECT completed FROM trials WHERE id=?',(self.sc.session,)).fetchone()[0],0)
+
+    def test_late_record_database_wait_does_not_hold_vehicle_lock(self):
+        import threading
+        from contextlib import contextmanager
+        from unittest.mock import patch
+        from ux_recording import capture_request
+        self.bridge.lock=threading.RLock()
+        body=self.batch(); self.bridge.scenario=NS(session='replacement')
+        entered,release=threading.Event(),threading.Event(); errors=[]
+        original=self.store.db
+        @contextmanager
+        def slow_db():
+            entered.set()
+            if not release.wait(2):raise TimeoutError('test did not release database')
+            with original() as db:yield db
+        def run():
+            try:capture_request(self.bridge,body)
+            except Exception as exc:errors.append(exc)
+        with patch.object(self.store,'db',slow_db):
+            worker=threading.Thread(target=run);worker.start()
+            try:
+                self.assertTrue(entered.wait(2))
+                acquired=self.bridge.lock.acquire(timeout=.1)
+                self.assertTrue(acquired,'late record save must not block current vehicle')
+                if acquired:self.bridge.lock.release()
+            finally:release.set();worker.join(3)
+        self.assertFalse(worker.is_alive());self.assertEqual(errors,[])
+        self.assertEqual(len(self.store.detail(self.sc.session)),1)
+
+
+    def test_late_records_use_existing_background_writer(self):
+        import queue
+        from ux_recording import capture_request
+        import threading
+        self.bridge.lock=threading.RLock()
+        body=self.batch();self.bridge.scenario=NS(session='replacement')
+        self.store.event_worker=object()
+        try:
+            capture_request(self.bridge,body)
+            self.assertEqual(self.store.detail(self.sc.session),[])
+            entry=self.store.event_queue.get_nowait()
+            self.store.event(*entry);self.store.event_queue.task_done()
+            self.assertEqual(len(self.store.detail(self.sc.session)),1)
+        finally:self.store.event_worker=None
+
+
 if __name__=='__main__':unittest.main()

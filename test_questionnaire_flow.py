@@ -97,5 +97,62 @@ class QuestionnaireTests(TestCase):
         self.assertEqual(self.store.list()['counts']['trials'], 0)
 
 
+    def test_slow_database_read_does_not_hold_vehicle_lock_and_freezes_scene(self):
+        import threading
+        from questionnaire_flow import read_questionnaire, active_store
+        self.round(1, 'AI_OFF', 'night')
+        self.bridge.lock = threading.RLock()
+        entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+        result = []; errors = []
+        owner = self.owner
+        def reader(view):
+            entered.set()
+            if not release.wait(2): raise TimeoutError('test did not release read')
+            return (view.scenario.session, view.scenario.completed, active_store(view)[1])
+        def run():
+            try: result.append(read_questionnaire(self.bridge, reader))
+            except Exception as exc: errors.append(exc)
+            finally: finished.set()
+        worker = threading.Thread(target=run)
+        worker.start()
+        try:
+            self.assertTrue(entered.wait(2))
+            acquired = self.bridge.lock.acquire(timeout=.1)
+            self.assertTrue(acquired, 'questionnaire I/O must not block vehicle control')
+            if acquired:
+                try:
+                    self.bridge.scenario.session = 'next-scene'
+                    self.bridge.scenario.completed = False
+                    self.store.clear_participant()
+                finally: self.bridge.lock.release()
+        finally:
+            release.set(); worker.join(3)
+        self.assertTrue(finished.is_set()); self.assertEqual(errors, [])
+        self.assertEqual(result, [('trial-1', True, owner)])
+
+
+    def test_polling_http_routes_release_control_lock_before_queries_and_response(self):
+        import threading
+        from unittest.mock import patch
+        from native_carla import handler
+        self.bridge.lock=threading.RLock()
+        self.round(1,'AI_OFF','night')
+        for path, target in [('/api/experiment/questionnaires','questionnaire_flow.questionnaires'),
+                             ('/api/experiment/interview-question?session_id=trial-1','questionnaire_flow.interview_question'),
+                             ('/api/survey','survey_store.current'),
+                             ('/api/survey?scope=final','questionnaire_flow.final_survey')]:
+            def query(view,*args,**kwargs):
+                self.assertFalse(self.bridge.lock._is_owned())
+                self.assertIsNot(view.scenario,self.bridge.scenario)
+                return {'ok':True}
+            response=[]
+            def send(data,*args,**kwargs):
+                self.assertFalse(self.bridge.lock._is_owned())
+                response.append(data)
+            request=object.__new__(handler(self.bridge));request.path=path;request.send=send
+            with patch(target,query):request.do_GET()
+            self.assertEqual(response,[{'ok':True}],path)
+
+
 if __name__ == '__main__':
     main()

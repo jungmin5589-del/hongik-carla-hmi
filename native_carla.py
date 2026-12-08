@@ -1137,15 +1137,18 @@ def handler(bridge):
                 elif path=='/api/survey':
                     from survey_store import current
                     from questionnaire_flow import final_survey
-                    with bridge.lock:
-                        self.send(final_survey(bridge) if parse_qs(urlparse(self.path).query).get('scope')==['final'] else current(bridge))
+                    from questionnaire_flow import read_questionnaire
+                    reader=final_survey if parse_qs(urlparse(self.path).query).get('scope')==['final'] else current
+                    self.send(read_questionnaire(bridge,reader))
                 elif path=='/api/experiment/questionnaires':
                     from questionnaire_flow import questionnaires
-                    with bridge.lock:self.send(questionnaires(bridge))
+                    from questionnaire_flow import read_questionnaire
+                    self.send(read_questionnaire(bridge,questionnaires))
                 elif path=='/api/experiment/interview-question':
                     from questionnaire_flow import interview_question
                     session_id=parse_qs(urlparse(self.path).query).get('session_id',[None])[0]
-                    with bridge.lock:self.send(interview_question(bridge,session_id=session_id))
+                    from questionnaire_flow import read_questionnaire
+                    self.send(read_questionnaire(bridge,interview_question,session_id=session_id))
                 elif path=='/admin/api/survey':
                     from survey_store import read,schema,VERSION
                     trial=parse_qs(urlparse(self.path).query).get('trial',[''])[0]
@@ -1276,8 +1279,8 @@ def handler(bridge):
                     from stt_proxy import proxy_post
                     self.send(proxy_post(self.path,body,bridge))
                 elif self.path=='/api/ux-events':
-                    from ux_recording import capture
-                    with bridge.lock:self.send(capture(bridge,body))
+                    from ux_recording import capture_request
+                    self.send(capture_request(bridge,body))
                 elif path=='/api/survey':
                     from survey_store import current
                     from questionnaire_flow import final_survey
