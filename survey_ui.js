@@ -173,6 +173,7 @@ function render(){
   const field=document.createElement('fieldset'),legend=document.createElement('legend');
   legend.textContent=q.label;
   field.append(legend);
+  field.classList.toggle('survey-described-scale',Boolean(q.scale_labels));
   field.dataset.id=q.id;
   field.dataset.required=String(Boolean(q.required));
   if(q.kind==='text'){
@@ -195,7 +196,7 @@ function render(){
     input.disabled=done;
     input.checked=String(answers[q.id])===value;
     const text=document.createElement('span');text.textContent=q.scale_labels?.[Number(value)-1]||label;
-    row.append(input);if(q.scale_labels)row.append(value+' ');row.append(text);field.append(row);
+    row.append(input);if(q.scale_labels){const number=document.createElement('span');number.className='survey-choice-number';number.textContent=value;row.append(number)}text.className='survey-choice-text';row.append(text);field.append(row);
    }
    if(q.kind==='five'||q.kind==='seven'){
     const note=document.createElement('small'),lo=document.createElement('span'),hi=document.createElement('span');

@@ -955,3 +955,52 @@ body.help-yield #fixed-action-countdown.fx-leave:not(#_a):not(#_b):not(#_c):not(
 
 /* Guarded stops must not show controls hidden by the passenger state. */
 body.passenger-mode.docked #passenger-ready [hidden]:not(#_a):not(#_b):not(#_c){display:none!important}
+
+/* Multilingual questionnaire layout: readable text, scrollable questions, fixed actions. */
+body.passenger-mode.docked #post-drive-survey[open]:not(#_a){padding:calc(max(48px,var(--hdr,64px)) + 24px) max(16px,calc((100vw - 920px)/2)) 20px!important;overflow:hidden;justify-content:flex-start;font-size:18px;line-height:1.5}
+body.passenger-mode.docked #post-drive-survey #survey-form{display:flex;flex-flow:column nowrap;align-items:stretch;flex:1 1 0;min-height:0;min-width:0;width:100%;gap:0}
+body.passenger-mode.docked #post-drive-survey #survey-progress{order:0;flex:0 0 auto;width:100%;margin:0 0 20px;gap:16px;font-size:16px;line-height:1.5}
+body.passenger-mode.docked #post-drive-survey #survey-body{order:1;flex:1 1 0;width:100%;min-width:0;min-height:0;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:0 4px 16px}
+body.passenger-mode.docked #post-drive-survey #survey-context{margin:0 0 12px;font-size:16px;line-height:1.5;overflow-wrap:anywhere}
+body.passenger-mode.docked #post-drive-survey #survey-context:empty{display:none}
+body.passenger-mode.docked #post-drive-survey #survey-recording{margin:0 0 12px;font-size:16px;line-height:1.5}
+body.passenger-mode.docked #post-drive-survey #survey-questions{width:100%;min-width:0}
+body.passenger-mode.docked #post-drive-survey #survey-questions fieldset{display:flex;flex-wrap:wrap;align-content:flex-start;gap:10px;box-sizing:border-box;min-inline-size:0;min-height:0;max-width:100%;margin:0;padding:0;border:0}
+body.passenger-mode.docked #post-drive-survey #survey-questions legend{float:none;flex:1 1 100%;box-sizing:border-box;max-width:100%;margin:0 0 20px;padding:0;font-size:clamp(22px,1.6vw,30px);font-weight:700;line-height:1.45;letter-spacing:0;text-wrap:balance;word-break:normal;overflow-wrap:anywhere}
+body.passenger-mode.docked #post-drive-survey #survey-questions label:has(input[type=radio]){flex:1 1 0;min-width:0;min-height:60px;box-sizing:border-box;margin:0;padding:12px 8px;gap:8px;font-size:22px;line-height:1.45;text-align:center;overflow-wrap:anywhere;word-break:normal;border-radius:12px}
+body.passenger-mode.docked #post-drive-survey #survey-questions label:focus-within{outline:3px solid #91aaff;outline-offset:2px}
+body.passenger-mode.docked #post-drive-survey #survey-questions .survey-choice-text{min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+body.passenger-mode.docked #post-drive-survey #survey-questions fieldset.survey-described-scale label:has(input[type=radio]){flex:1 1 100%;width:100%;min-height:56px;justify-content:flex-start;padding:12px 16px;gap:16px;font-size:18px;font-weight:600;text-align:left}
+body.passenger-mode.docked #post-drive-survey #survey-questions .survey-choice-number{flex:0 0 1.5em;text-align:center;font-variant-numeric:tabular-nums;font-weight:700}
+body.passenger-mode.docked #post-drive-survey #survey-questions .survey-described-scale .survey-choice-text{flex:1 1 0}
+body.passenger-mode.docked #post-drive-survey #survey-questions .scale-ends{flex:1 1 100%;display:flex;gap:16px;min-width:0;margin:6px 0 0;font-size:15px;line-height:1.5;letter-spacing:0}
+body.passenger-mode.docked #post-drive-survey #survey-questions .scale-ends>span{flex:1 1 0;min-width:0;overflow-wrap:anywhere;word-break:normal;text-align:center}
+body.passenger-mode.docked #post-drive-survey #survey-questions .scale-ends>span:first-child{text-align:left}
+body.passenger-mode.docked #post-drive-survey #survey-questions .scale-ends>span:last-child{text-align:right}
+body.passenger-mode.docked #post-drive-survey #survey-actions{order:2;flex:0 0 auto;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;align-items:center;width:100%;min-width:0;box-sizing:border-box;margin:0;padding:14px 0 0;border-top:1px solid #e3e6ec}
+body.passenger-mode.docked #post-drive-survey #survey-pager:not([hidden]){order:0;grid-column:1;display:flex;justify-content:space-between;gap:12px;min-width:0;margin:0}
+body.passenger-mode.docked #post-drive-survey #survey-actions button{box-sizing:border-box;min-width:120px;max-width:100%;min-height:48px;height:auto;margin:0;padding:10px 18px;font-size:18px;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
+body.passenger-mode.docked #post-drive-survey #survey-actions #survey-prev{min-width:120px;padding:10px 18px}
+body.passenger-mode.docked #post-drive-survey #survey-actions #survey-submit,body.passenger-mode.docked #post-drive-survey #survey-actions #survey-next{order:1;grid-column:2;margin:0}
+body.passenger-mode.docked #post-drive-survey #survey-save{order:2;grid-column:1/-1;min-width:0;min-height:0;margin:0;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+body.passenger-mode.docked #post-drive-survey #survey-save:empty{display:none}
+body.passenger-mode.docked #post-drive-survey:lang(zh) #survey-questions{line-break:strict}
+@media(max-width:600px){
+ body.passenger-mode.docked #post-drive-survey #survey-questions fieldset{gap:6px}
+ body.passenger-mode.docked #post-drive-survey #survey-questions label:has(input[type=radio]){min-height:48px;padding:10px 4px;font-size:18px}
+ body.passenger-mode.docked #post-drive-survey #survey-questions fieldset.survey-described-scale label:has(input[type=radio]){padding:12px;gap:10px;font-size:16px}
+ body.passenger-mode.docked #post-drive-survey #survey-questions .scale-ends{font-size:13px;gap:10px}
+ body.passenger-mode.docked #post-drive-survey #survey-actions{gap:8px}
+ body.passenger-mode.docked #post-drive-survey #survey-actions button,body.passenger-mode.docked #post-drive-survey #survey-actions #survey-prev{min-width:88px;padding:10px 12px;font-size:16px}
+}
+@media(max-height:500px){
+ body.passenger-mode.docked #post-drive-survey[open]:not(#_a){padding-top:calc(max(48px,var(--hdr,64px)) + 10px)!important;padding-bottom:8px!important}
+ body.passenger-mode.docked #post-drive-survey #survey-progress{margin-bottom:8px}
+ body.passenger-mode.docked #post-drive-survey #survey-actions{padding-top:8px}
+}
+
+body.passenger-mode.docked #post-drive-survey header:not(#_a){height:max(48px,var(--hdr,64px))}
+body.passenger-mode.docked #post-drive-survey header h2:not(#_a){font-size:clamp(18px,1.3vw,24px);line-height:1.4;letter-spacing:0}
+
+/* All seven descriptions are already present on the full-width choice cards. */
+body.passenger-mode.docked #post-drive-survey #survey-questions .survey-described-scale .scale-ends{display:none}
